@@ -8,6 +8,38 @@ notes are written.
 Headings and bullets carry across; keep entries short and in plain language,
 since they're read by someone deciding whether to click Install.
 
+## Unreleased
+
+### Markdown
+
+- Return carries on a list, a task list or a quotation, and Tab and Shift-Tab
+  nest list items. ⌘B, ⌘I and ⌘K work in Markdown.
+- The preview shows nested lists, pictures, footnotes, table alignment and
+  front matter, follows the source as you scroll, and has task boxes you can
+  tick.
+- Saving Markdown as Word, PDF, Rich Text or OpenDocument now gives a formatted
+  document instead of the raw text, and it can be saved as a web page. Printing
+  works the same way.
+- Copy Markdown as Rich Text, for pasting into an email.
+- An outline and a word count in the status bar. Long lines wrap by default.
+- Converting Word documents to Markdown keeps heading levels, quotations, task
+  lists, and lists nested under numbered items.
+
+### Files
+
+- A file changed by another app updates on its own, or asks if you have changes
+  too. Saving no longer replaces someone else's changes without a word.
+- Unsaved text survives a crash.
+- Tabs come back to where you left them, and files open with the caret at the
+  start.
+- Return keeps a line's indentation, and Tab indents every selected line.
+
+### Fixes
+
+- A picture on a line of its own in a Word document no longer covers what's
+  above it.
+- PDF export and printing no longer cut off a document's last line.
+
 ## 1.1.0
 
 ### Word documents

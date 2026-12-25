@@ -181,14 +181,18 @@ enum SaveFormat: Hashable {
         case section(String)
     }
 
-    static func items(for kind: EditorDocument.Kind) -> [Item] {
+    static func items(for kind: EditorDocument.Kind, isMarkdown: Bool = false) -> [Item] {
         switch kind {
         case .plain:
             [.format(.automatic)]
                 + TextFormatCatalog.groups.flatMap { group in
-                    [Item.section(group.title)] + group.formats.map { Item.format(.text($0)) }
+                    // Markdown becomes a real web page, below. Offering its bare
+                    // characters under `.html` as well would only be a trap.
+                    [Item.section(group.title)]
+                        + group.formats.filter { !isMarkdown || $0.language != .html }.map { Item.format(.text($0)) }
                 }
                 + [.section("Documents"), .format(.word), .format(.richText), .format(.openDocument), .format(.pdf)]
+                + (isMarkdown ? [.format(.webPage)] : [])
 
         case .rich:
             // Formatted first: these are the ones that keep the document intact.

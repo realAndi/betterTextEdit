@@ -33,7 +33,11 @@ struct CodeEditor: NSViewRepresentable {
     var lineSpacing: Double = EditorMetrics.defaultLineSpacing
     /// Whether to draw a band behind the line the caret is on.
     var highlightsCurrentLine: Bool = true
+    /// Where to start, and where to note the caret and scroll as they move.
+    var place: EditorPlace?
     let cursorPosition: (Int, Int) -> Void
+    /// Told the line at the top of the view as it scrolls.
+    var scrolledToLine: ((Int) -> Void)?
 
     private static let gutterWidth: CGFloat = 52
 
@@ -97,6 +101,10 @@ struct CodeEditor: NSViewRepresentable {
         applyWrap(to: textView, scrollView: scrollView)
 
         textView.string = text
+        // Setting the text leaves the caret at the end of it.
+        let length = (text as NSString).length
+        let selection = place?.selection ?? NSRange(location: 0, length: 0)
+        textView.setSelectedRange(NSMaxRange(selection) <= length ? selection : NSRange(location: 0, length: 0))
 
         // The gutter is a sibling of the scroll view — not a ruler — so it does
         // not disturb the text view's compositing.
@@ -168,13 +176,38 @@ struct CodeEditor: NSViewRepresentable {
             name: .editorShowFind,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            context.coordinator,
+            selector: #selector(Coordinator.performMarkdownCommand),
+            name: .editorMarkdownCommand,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            context.coordinator,
+            selector: #selector(Coordinator.goToLine),
+            name: .editorGoToLine,
+            object: nil
+        )
+        // The background view has already asked the clip view to post these.
+        NotificationCenter.default.addObserver(
+            context.coordinator,
+            selector: #selector(Coordinator.scrolled),
+            name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView
+        )
 
         // A file just opened, or a tab just switched to, is ready to type
         // into — the way the formatted editor already is — rather than waiting
         // for a click first. Deferred a beat, since the view has no window yet.
-        DispatchQueue.main.async { [weak textView] in
-            guard let textView, let window = textView.window, window.firstResponder !== textView else { return }
-            window.makeFirstResponder(textView)
+        let origin = place?.origin ?? .zero
+        DispatchQueue.main.async { [weak textView, weak coordinator = context.coordinator] in
+            guard let textView else { return }
+            if let window = textView.window, window.firstResponder !== textView {
+                window.makeFirstResponder(textView)
+            }
+            textView.scroll(origin)
+            coordinator?.isPlaced = true
+            coordinator?.scrolled()
         }
         return container
     }
@@ -187,11 +220,8 @@ struct CodeEditor: NSViewRepresentable {
         context.coordinator.parent = self
 
         if textView.string != text {
-            let selection = textView.selectedRange()
             let wasEmpty = textView.string.isEmpty
-            textView.string = text
-            let clampedLocation = min(selection.location, textView.string.utf16.count)
-            textView.setSelectedRange(NSRange(location: clampedLocation, length: 0))
+            context.coordinator.adopt(text)
             context.coordinator.applyHighlight(now: false)
             if wasEmpty, !text.isEmpty {
                 DispatchQueue.main.async {
@@ -325,6 +355,13 @@ struct CodeEditor: NSViewRepresentable {
         /// System theme restores them rather than approximating them.
         var systemSelection: [NSAttributedString.Key: Any] = [:]
         private var highlightWorkItem: DispatchWorkItem?
+        /// Set while the text is being changed to match the document, rather
+        /// than the other way round.
+        private var isAdopting = false
+        private var topLine = 0
+        /// Set once the view is where it was left. Until then its scrolling is
+        /// its own business and not something to remember.
+        var isPlaced = false
 
         init(parent: CodeEditor) {
             self.parent = parent
@@ -336,14 +373,127 @@ struct CodeEditor: NSViewRepresentable {
 
         func textDidChange(_: Notification) {
             guard let textView else { return }
-            parent.text = textView.string
+            if !isAdopting { parent.text = textView.string }
             applyHighlight(now: false)
             reportCursor()
             gutter?.needsDisplay = true
             background?.needsDisplay = true
         }
 
+        // MARK: Changes that don't come from typing
+
+        /// Brings the view into line with text that changed elsewhere — a box
+        /// ticked in the preview, the file rewritten by another app. Only the
+        /// part that differs is replaced, so the caret and the scroll position
+        /// stay where they were, and Undo can take it back.
+        func adopt(_ text: String) {
+            guard let textView else { return }
+            // Filling an empty view is opening a document, not editing one.
+            guard !textView.string.isEmpty else {
+                textView.string = text
+                return
+            }
+            let edit = TextEdit.difference(from: textView.string, to: text)
+            isAdopting = true
+            defer { isAdopting = false }
+            textView.breakUndoCoalescing()
+            guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+            textView.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+            textView.didChangeText()
+        }
+
+        private func perform(_ edit: TextEdit) {
+            guard let textView else { return }
+            textView.breakUndoCoalescing()
+            textView.insertText(edit.replacement, replacementRange: edit.range)
+            textView.setSelectedRange(edit.selection)
+            textView.scrollRangeToVisible(edit.selection)
+        }
+
+        /// Return, Tab and Shift-Tab, where they mean something more than the
+        /// characters they'd type — see `TextEditing`.
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // Part-way through composing a character, the keys belong to the
+            // input method.
+            guard !textView.hasMarkedText() else { return false }
+            let text = textView.string, selection = textView.selectedRange()
+            let markdown = parent.language == .markdown
+
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                guard let edit = TextEditing.newline(in: text, selection: selection, markdown: markdown) else { return false }
+                perform(edit)
+            case #selector(NSResponder.insertTab(_:)):
+                guard let edit = TextEditing.indent(in: text, selection: selection, markdown: markdown) else { return false }
+                perform(edit)
+            case #selector(NSResponder.insertBacktab(_:)):
+                // Swallowed even with nothing to do, or it would move the
+                // focus out of the editor.
+                if let edit = TextEditing.outdent(in: text, selection: selection, markdown: markdown) { perform(edit) }
+            default:
+                return false
+            }
+            return true
+        }
+
+        @objc func performMarkdownCommand(_ notification: Notification) {
+            guard let textView, textView.window?.isKeyWindow == true, parent.language == .markdown,
+                  let command = notification.object as? MarkdownCommand
+            else { return }
+            let text = textView.string, selection = textView.selectedRange()
+            switch command {
+            case .bold: perform(TextEditing.toggle("**", in: text, selection: selection))
+            case .italic: perform(TextEditing.toggle("*", in: text, selection: selection))
+            case .strikethrough: perform(TextEditing.toggle("~~", in: text, selection: selection))
+            case .code: perform(TextEditing.toggle("`", in: text, selection: selection))
+            case .link:
+                let copied = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                perform(TextEditing.link(
+                    in: text, selection: selection, address: copied.flatMap { TextEditing.isAddress($0) ? $0 : nil }
+                ))
+            }
+        }
+
+        @objc func goToLine(_ notification: Notification) {
+            guard let textView, let window = textView.window, window.isKeyWindow, let line = notification.object as? Int,
+                  let layoutManager = textView.layoutManager, let container = textView.textContainer
+            else { return }
+            let source = textView.string as NSString
+            var location = 0
+            for _ in 1 ..< max(line, 1) {
+                let next = NSMaxRange(source.lineRange(for: NSRange(location: location, length: 0)))
+                guard next > location, next < source.length else { break }
+                location = next
+            }
+            textView.setSelectedRange(NSRange(location: location, length: 0))
+            window.makeFirstResponder(textView)
+            // To the top of the view, rather than only just into it.
+            let glyphs = layoutManager.glyphRange(
+                forCharacterRange: NSRange(location: location, length: min(1, source.length - location)),
+                actualCharacterRange: nil
+            )
+            let y = layoutManager.boundingRect(forGlyphRange: glyphs, in: container).minY
+            textView.scroll(NSPoint(x: 0, y: max(y, 0)))
+        }
+
+        @objc func scrolled() {
+            if isPlaced, let clip = scrollView?.contentView { parent.place?.origin = clip.bounds.origin }
+            guard let report = parent.scrolledToLine, let textView, let clip = scrollView?.contentView,
+                  let layoutManager = textView.layoutManager, let container = textView.textContainer,
+                  layoutManager.numberOfGlyphs > 0
+            else { return }
+            let point = NSPoint(x: 0, y: clip.bounds.minY - textView.textContainerOrigin.y + 1)
+            let character = layoutManager.characterIndexForGlyph(at: layoutManager.glyphIndex(for: point, in: container))
+            let source = textView.string as NSString
+            var line = 1
+            for index in 0 ..< min(character, source.length) where source.character(at: index) == 0x0A { line += 1 }
+            guard line != topLine else { return }
+            topLine = line
+            report(line)
+        }
+
         func textViewDidChangeSelection(_: Notification) {
+            if let textView { parent.place?.selection = textView.selectedRange() }
             reportCursor()
             // The band and the gutter's active-line number both follow the
             // caret, so both need repainting on every selection change.

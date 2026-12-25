@@ -9,6 +9,9 @@ A native macOS editor with four faces: a code editor for text and source files, 
 - Syntax highlighting for Swift, JavaScript, TypeScript, Python, HTML, CSS, C/C++, Rust, Go, Java, Shell, YAML, TOML, XML, SQL, JSON, and Markdown
 - **Themes** — 21 of them, from Tokyo Midnight to Cherry Sakura, plus a System theme that follows macOS's Light/Dark switch
 - **Imports VS Code and Cursor themes** — browse the ones already installed on your Mac, or open a `.json`, `.vsix`, or `.tmTheme` file
+- **Writes Markdown properly** — Return carries a list on, Tab nests it, ⌘B, ⌘I and ⌘K do what they do anywhere else, and the preview follows along with nested lists, tables, pictures, footnotes, and task boxes you can tick
+- **Turns Markdown into real documents** — Word, PDF, Rich Text, OpenDocument, or a web page, with its headings, lists, tables and pictures intact
+- **Looks after your text** — a file changed by another app catches up on its own, saving never goes over someone else's changes without asking, and unsaved text survives a crash
 - Source, split, and preview modes for Markdown **and HTML** — local pages render with their own stylesheets, scripts, and images
 - Tabs, and a file browser for the folder you're working in
 - Opens to a blank document, like TextEdit or Notepad
@@ -151,9 +154,23 @@ Rendering it is less obvious than it looks. `loadHTMLString(_:baseURL:)` pointed
 
 So the page is served through a custom URL scheme: the document itself comes from the editor's live text, and relative resources are read from the real folder beside it. Edits appear as you type (debounced, with the scroll position carried across the reload), `<link>`, `<img>`, and `<script>` resolve, and the handler refuses to serve anything outside the document's own directory. Clicking a link to the wider internet hands off to the default browser rather than steering the preview somewhere the editor can't follow. JavaScript runs by default and can be switched off per the View Options menu.
 
-### Markdown conversion
+### Markdown
 
-*Convert ▸ Convert to Markdown* flattens a formatted document or a PDF into Markdown in a new tab, leaving the original alone. Headings are recovered by ranking the font sizes used against the document's dominant body size; lists come from the paragraph styles, or from literal `"\t•\t"` markers when a writer baked them into the text; tables are reassembled from their row and column indexes; bold, italic, strikethrough, monospaced runs, and links map to their Markdown spellings.
+A Markdown file is read once, into a tree (`MarkdownDocument`), and everything works from that: the preview draws it, *Outline* in the status bar lists its headings, and every export walks it. The parsing is Foundation's own, with the gaps filled in — empty table cells, front matter, task lists, and footnotes.
+
+Saving as Word, PDF, Rich Text or OpenDocument goes through `MarkdownRichText`, which builds the same lists, tables and heading levels the Word reader does, so a heading is a heading when it gets there. Saving as a web page writes plain semantic HTML with one small stylesheet. *Convert ▸ Copy Markdown as Rich Text* puts the whole document on the clipboard, formatted, for pasting into an email. Pictures beside the file are included; pictures on the web are shown in the preview but not fetched for an export.
+
+What the keys do is worked out in `TextEditing`, away from any view, so all of it is tested.
+
+### Changes on disk, and drafts
+
+Each open file is watched. When something else writes it, a tab with no edits takes the new text without fuss, keeping the caret where it was, and ⌘Z brings the old text back. A tab with edits keeps them, and a bar over the editor offers the choice.
+
+A second after the typing stops, unsaved text is written to `~/Library/Application Support/betterTextEdit/Drafts`, and removed again once it's saved or deliberately discarded. Whatever is left there at launch comes back as unsaved tabs. The file itself is only ever written by Save.
+
+### Converting to Markdown
+
+*Convert ▸ Convert to Markdown* flattens a formatted document or a PDF into Markdown in a new tab, leaving the original alone. Headings are taken from the document where it marks them, as Word files do, and otherwise recovered by ranking the font sizes used against its dominant body size; lists come from the paragraph styles, or from literal `"\t•\t"` markers when a writer baked them into the text; tables are reassembled from their row and column indexes; bold, italic, strikethrough, monospaced runs, and links map to their Markdown spellings.
 
 ## Tabs and the file browser
 
@@ -178,7 +195,9 @@ Open files are tabs, with a `+` at the end of the strip for a new one. They can 
 | ⌘+ / ⌘- / ⌘0 | Bigger · smaller · actual size |
 | ⌘F | Find |
 | ⇧⌘T / ⇧⌘C | Fonts · Colours (formatted documents) |
-| ⌘B / ⌘I / ⌘U | Bold · italic · underline (formatted documents) |
+| ⌘B / ⌘I / ⌘U | Bold · italic · underline (bold and italic in Markdown too) |
+| ⌘K | Link (Markdown) — uses the address on the clipboard, if there is one |
+| Return / ⇥ / ⇧⇥ | In a Markdown list: next item · nest · un-nest |
 | ⌘{ / ⌘\| / ⌘} | Align left · centre · right |
 | ⇧⌘E | Extract text from a PDF |
 | ⌃⌘H / ⌃⌘U / ⌃⌘N | Highlight · underline · add a note (PDFs) |

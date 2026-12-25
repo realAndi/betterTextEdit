@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private weak var model: AppModel?
     private var tabCycleMonitor: Any?
     private var hasOfferedUntitledDocument = false
+    private var hasRestoredDrafts = false
 
     @MainActor
     func applicationDidFinishLaunching(_: Notification) {
@@ -112,6 +113,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func connect(to model: AppModel) {
         self.model = model
+        if !hasRestoredDrafts {
+            hasRestoredDrafts = true
+            model.restoreDrafts()
+        }
         for url in pendingURLs {
             model.open(url)
         }
@@ -159,7 +164,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Quit Without Saving")
-        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        // That was a decision to let the changes go, so they shouldn't be back
+        // at the next launch.
+        DraftStore.standard.finish(.removeAll)
+        return .terminateNow
     }
 }
 
@@ -177,6 +186,22 @@ struct EditorCommands: Commands {
 
     private var isRich: Bool {
         model.selectedDocument?.kind == .rich
+    }
+
+    /// Markdown with its source on screen to edit.
+    private var isMarkdown: Bool {
+        guard let document = model.selectedDocument else { return false }
+        return document.previewKind == .markdown && document.previewMode != .preview
+    }
+
+    /// Bold means bold whichever kind of document is open: formatting in one
+    /// that has it, and asterisks in one that's spelled with them.
+    private func format(_ command: MarkdownCommand, rich: (RichTextController) -> Void = { _ in }) {
+        if let formatting {
+            rich(formatting)
+        } else {
+            NotificationCenter.default.post(name: .editorMarkdownCommand, object: command)
+        }
     }
 
     private var isPDF: Bool {
@@ -318,15 +343,22 @@ struct EditorCommands: Commands {
 
             Divider()
 
-            Button("Bold") { formatting?.toggleBold() }
+            Button("Bold") { format(.bold) { $0.toggleBold() } }
                 .keyboardShortcut("b", modifiers: .command)
-                .disabled(!isRich)
-            Button("Italic") { formatting?.toggleItalic() }
+                .disabled(!isRich && !isMarkdown)
+            Button("Italic") { format(.italic) { $0.toggleItalic() } }
                 .keyboardShortcut("i", modifiers: .command)
-                .disabled(!isRich)
+                .disabled(!isRich && !isMarkdown)
             Button("Underline") { formatting?.toggleUnderline() }
                 .keyboardShortcut("u", modifiers: .command)
                 .disabled(!isRich)
+            Button("Strikethrough") { format(.strikethrough) }
+                .disabled(!isMarkdown)
+            Button("Code") { format(.code) }
+                .disabled(!isMarkdown)
+            Button("Link") { format(.link) }
+                .keyboardShortcut("k", modifiers: .command)
+                .disabled(!isMarkdown)
 
             Divider()
 
@@ -387,6 +419,8 @@ struct EditorCommands: Commands {
                 .disabled(!isPDF)
             Button("Convert to Markdown") { model.convertToMarkdown() }
                 .disabled(!isRich && !isPDF)
+            Button("Copy Markdown as Rich Text") { model.copyMarkdownAsRichText() }
+                .disabled(model.selectedDocument?.previewKind != .markdown)
             Button("Recognise Text in Image") { model.recognizeTextInImage() }
                 .disabled(!isImage)
 
@@ -436,4 +470,13 @@ struct EditorCommands: Commands {
 
 extension Notification.Name {
     static let editorShowFind = Notification.Name("betterTextEdit.editorShowFind")
+    /// Carries a `MarkdownCommand`.
+    static let editorMarkdownCommand = Notification.Name("betterTextEdit.editorMarkdownCommand")
+    /// Carries the one-based line to go to.
+    static let editorGoToLine = Notification.Name("betterTextEdit.editorGoToLine")
+}
+
+/// Formatting the Format menu can apply to Markdown source.
+enum MarkdownCommand {
+    case bold, italic, strikethrough, code, link
 }

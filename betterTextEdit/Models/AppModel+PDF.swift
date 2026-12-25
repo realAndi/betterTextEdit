@@ -38,7 +38,7 @@ extension AppModel {
     }
 
     private func writePDF(_ document: EditorDocument, to url: URL) {
-        guard let pdf = document.pdf else { return }
+        guard let pdf = document.pdf, confirmOverwriting(document, at: url) else { return }
         do {
             try PDFFileWriter.write(pdf, to: url)
             document.markPDFSaved(at: url)

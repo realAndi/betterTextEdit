@@ -386,6 +386,9 @@ private struct DocumentEditor: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                if document.diskState != .current {
+                    DiskChangeBar(document: document)
+                }
                 editorContent
             }
 
@@ -424,6 +427,21 @@ private struct DocumentEditor: View {
 
     @ViewBuilder
     private var plainContent: some View {
+        plainPanes
+            .task(id: MarkdownSource(text: document.text, isMarkdown: document.previewKind == .markdown)) {
+                guard document.previewKind == .markdown else { return }
+                await document.markdown.update(with: document.text)
+            }
+    }
+
+    /// What the parse depends on: the text, and whether it's Markdown at all.
+    private struct MarkdownSource: Equatable {
+        let text: String
+        let isMarkdown: Bool
+    }
+
+    @ViewBuilder
+    private var plainPanes: some View {
         if document.supportsPreview {
             switch document.previewMode {
             case .source:
@@ -454,7 +472,14 @@ private struct DocumentEditor: View {
         case .svg:
             SVGPreview(svg: document.text)
         case .markdown, .none:
-            MarkdownPreview(markdown: document.text)
+            MarkdownPreview(
+                session: document.markdown,
+                directory: document.resourceDirectory,
+                toggleTask: { line in
+                    guard let text = MarkdownDocument.togglingTask(onLine: line, in: document.text) else { return }
+                    document.text = text
+                }
+            )
         }
     }
 
@@ -482,10 +507,14 @@ private struct DocumentEditor: View {
             showsLineNumbers: showLineNumbers,
             lineSpacing: settings.lineSpacing,
             highlightsCurrentLine: highlightCurrentLine,
+            place: document.place,
             cursorPosition: { line, column in
                 document.cursorLine = line
                 document.cursorColumn = column
-            }
+            },
+            scrolledToLine: document.previewKind == .markdown && document.previewMode == .split
+                ? { document.markdown.sourceScrolled.send($0) }
+                : nil
         )
     }
 
@@ -530,6 +559,10 @@ private struct DocumentEditor: View {
                     Text("\(image.frames.count) frames").monospacedDigit()
                 }
             } else {
+                if document.previewKind == .markdown {
+                    MarkdownStatus(document: document, session: document.markdown)
+                    Text("·")
+                }
                 if document.kind == .plain {
                     textFormatMenu
                     Text("·")
@@ -641,5 +674,74 @@ private struct DocumentEditor: View {
             return format.displayName
         }
         return document.language.rawValue
+    }
+}
+
+// MARK: - Markdown
+
+/// The headings, to jump between, and how many words there are.
+///
+/// A menu in the status bar rather than a panel down the side: it takes no room
+/// until it's wanted, and a document's outline is mostly wanted for a second.
+private struct MarkdownStatus: View {
+    let document: EditorDocument
+    @ObservedObject var session: MarkdownSession
+
+    var body: some View {
+        if !session.parsed.headings.isEmpty {
+            Menu("Outline") {
+                ForEach(session.parsed.headings) { heading in
+                    Button(String(repeating: "    ", count: heading.level - topLevel) + heading.title) {
+                        NotificationCenter.default.post(name: .editorGoToLine, object: heading.line)
+                        // With no source showing, there's only the preview to move.
+                        session.sourceScrolled.send(heading.line)
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Jump to a heading")
+            Text("·")
+        }
+        Text("\(session.parsed.wordCount) \(session.parsed.wordCount == 1 ? "word" : "words")")
+            .monospacedDigit()
+    }
+
+    private var topLevel: Int {
+        session.parsed.headings.map(\.level).min() ?? 1
+    }
+}
+
+// MARK: - Changes on disk
+
+/// Says that the file is no longer the one that was opened, and what can be
+/// done about it. Only shown when there's a decision to make: text with no
+/// changes here just catches up on its own.
+private struct DiskChangeBar: View {
+    @ObservedObject var document: EditorDocument
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(.secondary)
+            switch document.diskState {
+            case .missing:
+                Text("This file has been moved or deleted. Saving will put it back.")
+                Spacer()
+            case .changed, .current:
+                Text("Another app has changed this file.")
+                Spacer()
+                Button("Keep This Version") { document.keepOverDisk() }
+                Button(document.isModified ? "Discard Mine and Reload" : "Reload") {
+                    AppModel.shared.reloadFromDisk(document)
+                }
+            }
+        }
+        .font(.callout)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.yellow.opacity(0.14))
+        .overlay(alignment: .bottom) { Divider() }
     }
 }

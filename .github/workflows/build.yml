@@ -61,6 +61,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify --renderer github-actions
 
+      - name: Test
+        run: |
+          # The tests compile the sources they cover rather than loading the
+          # app, so nothing here needs signing or opens a window.
+          xcodebuild test \
+            -project betterTextEdit.xcodeproj \
+            -scheme betterTextEdit \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions
+
       - name: Check the release tooling still runs
         run: |
           # The appcast generator only ever runs during a release, which is a

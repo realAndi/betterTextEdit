@@ -84,10 +84,15 @@ final class PresetStore: ObservableObject {
 
     private init() {}
 
-    /// What was saved last time, or nothing at all.
+    /// What was saved last time — or, before anything has been, one preset that
+    /// wraps Markdown. It's prose, written a paragraph to a line, and without
+    /// wrapping most of it is off the side of the window. It's an ordinary
+    /// preset, so it can be changed or taken away in Settings like any other.
     private static func stored() -> [FileTypePreset] {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode([FileTypePreset].self, from: data)
+        guard let data = UserDefaults.standard.data(forKey: storageKey) else {
+            return [FileTypePreset(language: .markdown, wordWrap: true)]
+        }
+        guard let decoded = try? JSONDecoder().decode([FileTypePreset].self, from: data)
         else { return [] }
         return decoded
     }

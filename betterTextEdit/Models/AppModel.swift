@@ -152,6 +152,43 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Brings back text the last session never got to save. Called once, as the
+    /// app comes up.
+    func restoreDrafts() {
+        for draft in DraftStore.standard.all() {
+            guard let document = EditorDocument.restored(from: draft) else {
+                DraftStore.standard.enqueue(.remove(draft.id))
+                continue
+            }
+            add(document)
+        }
+    }
+
+    /// Reads a formatted document or a PDF again, in a tab that takes the old
+    /// one's place. Text catches up where it stands instead — see
+    /// `EditorDocument.revertToDisk()`.
+    func reloadFromDisk(_ document: EditorDocument) {
+        guard document.kind != .plain else { return document.revertToDisk() }
+        guard let url = document.url, let index = documents.firstIndex(where: { $0.id == document.id }) else { return }
+        documents.remove(at: index)
+        open(url)
+        if let opened = documents.popLast() { documents.insert(opened, at: index) }
+    }
+
+    /// Asks before a save goes over changes made by something else.
+    func confirmOverwriting(_ document: EditorDocument, at url: URL) -> Bool {
+        guard url.standardizedFileURL == document.url?.standardizedFileURL, document.wouldOverwriteChanges() else {
+            return true
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "“\(document.displayName)” has been changed by another app."
+        alert.informativeText = "Saving will replace those changes with yours. To keep both, cancel and use Save As."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Save Anyway")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
     func add(_ document: EditorDocument) {
         isLaunching = false
         documents.append(document)
@@ -368,7 +405,7 @@ final class AppModel: ObservableObject {
         }
 
         // A format popup, so one document can go out as any of several things.
-        let items = SaveFormat.items(for: document.kind)
+        let items = SaveFormat.items(for: document.kind, isMarkdown: document.language == .markdown)
         var accessory: SaveFormatAccessory?
         if !items.isEmpty {
             let controller = SaveFormatAccessory(
@@ -417,12 +454,23 @@ final class AppModel: ObservableObject {
     private func write(_ document: EditorDocument, to url: URL, format requested: SaveFormat = .automatic) {
         guard document.kind == .plain || document.kind == .rich else { return }
         let format = resolvedFormat(requested, for: document, url: url)
+        guard confirmOverwriting(document, at: url) else { return }
+
+        // Markdown already says what a web page needs to, so it goes out as one
+        // written by hand would be rather than as styled text.
+        if format == .webPage, document.kind == .plain, document.language == .markdown {
+            do {
+                let page = MarkdownHTML.page(MarkdownDocument(parsing: document.text), title: document.baseName)
+                try SafeFileWriter.write(Data(page.utf8), to: url)
+            } catch {
+                showError(title: "The file couldn’t be saved.", message: message(for: error))
+            }
+            return
+        }
 
         // What actually goes on disk: the characters, or a laid-out document.
         let attributed: NSAttributedString? = if format.needsAttributedText {
-            document.kind == .rich
-                ? document.attributedText
-                : PDFExporter.attributedText(from: document.text, monospaced: document.language != .markdown)
+            formattedText(of: document)
         } else {
             nil
         }
@@ -446,7 +494,7 @@ final class AppModel: ObservableObject {
         do {
             switch (format, attributed) {
             case let (.pdf, .some(text)):
-                try PDFExporter.write(text, to: url, layout: document.pageLayout)
+                try PDFExporter.write(text, to: url, layout: printLayout(of: document))
             case let (_, .some(text)):
                 try RichTextWriter.write(
                     text,
@@ -472,6 +520,41 @@ final class AppModel: ObservableObject {
         } catch {
             showError(title: "The file couldn’t be saved.", message: message(for: error))
         }
+    }
+
+    /// A document laid out for a page: as it is when it has formatting, as what
+    /// it means when it's Markdown, and as code otherwise.
+    private func formattedText(of document: EditorDocument) -> NSAttributedString {
+        if document.kind == .rich { return document.attributedText }
+        guard document.language == .markdown else {
+            return PDFExporter.attributedText(from: document.text, monospaced: true)
+        }
+        return MarkdownRichText.attributed(
+            MarkdownDocument(parsing: document.text),
+            directory: document.resourceDirectory,
+            width: document.pageLayout.textWidth
+        )
+    }
+
+    /// The page a document goes onto. Markdown is laid out by Word's measure,
+    /// so that its PDF matches the Word document made from the same text.
+    private func printLayout(of document: EditorDocument) -> PageLayout {
+        var layout = document.pageLayout
+        if document.kind == .plain, document.language == .markdown { layout.usesWordMetrics = true }
+        return layout
+    }
+
+    /// Puts the whole Markdown document on the clipboard as formatted text, for
+    /// pasting into an email or a word processor.
+    func copyMarkdownAsRichText() {
+        guard let document = selectedDocument, document.kind == .plain, document.language == .markdown else { return }
+        let text = formattedText(of: document)
+        let html = MarkdownHTML.body(MarkdownDocument(parsing: document.text))
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(html, forType: .html)
+        if let rtf = text.rtf(from: NSRange(location: 0, length: text.length)) { pasteboard.setData(rtf, forType: .rtf) }
+        pasteboard.setString(document.text, forType: .string)
     }
 
     /// What "automatic" means for this document and this file.
@@ -673,9 +756,10 @@ final class AppModel: ObservableObject {
                 printInfo: PDFExporter.printInfo(for: layout)
             )
         case .plain:
-            let monospaced = document.language != .markdown && document.language != .plainText
-            let text = PDFExporter.attributedText(from: document.text, monospaced: monospaced)
-            let layout = PageLayout()
+            let text = document.language == .plainText
+                ? PDFExporter.attributedText(from: document.text, monospaced: false)
+                : formattedText(of: document)
+            let layout = printLayout(of: document)
             operation = PDFExporter.operation(for: text, layout: layout, printInfo: PDFExporter.printInfo(for: layout))
         case .pdf:
             operation = document.pdf?.printOperation(for: NSPrintInfo.shared, scalingMode: .pageScaleToFit, autoRotate: true)
@@ -729,6 +813,7 @@ final class AppModel: ObservableObject {
         }
 
         guard let index = documents.firstIndex(where: { $0.id == document.id }) else { return }
+        document.discardDraft()
         documents.remove(at: index)
         if selectedID == document.id {
             selectedID = documents.indices.contains(index) ? documents[index].id : documents.last?.id

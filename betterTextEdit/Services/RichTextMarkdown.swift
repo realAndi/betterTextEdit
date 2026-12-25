@@ -8,10 +8,10 @@ import AppKit
 /// headings, lists, tables, links, and emphasis all have Markdown spellings.
 /// Everything else (colours, fonts, spacing, floating images) is dropped.
 ///
-/// Headings are recovered by size rather than by style name: AppKit's readers
-/// don't surface Word's paragraph-style names, so the converter finds the
-/// document's dominant body size and treats anything meaningfully larger — or
-/// short and bold — as a heading.
+/// Headings are taken from the document where it marks them, as Word files and
+/// web pages do. Where it doesn't, they're recovered by size: the converter
+/// finds the document's dominant body size and treats anything meaningfully
+/// larger — or short and bold — as a heading.
 enum RichTextMarkdown {
     static func convert(_ source: NSAttributedString) -> String {
         Converter(source).run()
@@ -29,9 +29,16 @@ private final class Converter {
         var maxFontSize: CGFloat
         var isBold: Bool
         var isMonospaced: Bool
+        /// The heading level the document itself gives, where it gives one.
+        var statedLevel: Int?
         var lists: [NSTextList]
         /// Set when the marker was literal text rather than a real text list.
         var literalListIsOrdered: Bool?
+        /// Ticked or not, for a line that starts with a box.
+        var isDone: Bool?
+        var indent: CGFloat
+        /// Set off by a line down its left side, and nothing else.
+        var isQuote: Bool
         var cell: NSTextTableBlock?
         var table: NSTextTable?
 
@@ -89,11 +96,12 @@ private final class Converter {
                 : nil
             let cell = style?.textBlocks.compactMap { $0 as? NSTextTableBlock }.last
             let lists = style?.textLists ?? []
-            let marker = self.marker(in: range, hasTextList: !lists.isEmpty)
+            let box = self.taskMarker(in: range)
+            let marker = box.map { ($0.length, false) } ?? self.marker(in: range, hasTextList: !lists.isEmpty)
 
             let contentRange = NSRange(
-                location: range.location + (marker?.length ?? 0),
-                length: range.length - (marker?.length ?? 0)
+                location: range.location + (marker?.0 ?? 0),
+                length: range.length - (marker?.0 ?? 0)
             )
 
             self.paragraphs.append(
@@ -104,8 +112,12 @@ private final class Converter {
                     maxFontSize: sawText ? maxSize : 0,
                     isBold: sawText && bold,
                     isMonospaced: sawText && monospaced,
+                    statedLevel: style.flatMap { (1 ... 6).contains($0.headerLevel) ? $0.headerLevel : nil },
                     lists: lists,
-                    literalListIsOrdered: lists.isEmpty ? marker?.ordered : nil,
+                    literalListIsOrdered: lists.isEmpty ? marker?.1 : nil,
+                    isDone: box?.isDone,
+                    indent: style?.headIndent ?? 0,
+                    isQuote: (style?.textBlocks.last as? WordParagraphBlock).map(Self.isBar) ?? false,
                     cell: cell,
                     table: cell?.table
                 )
@@ -147,6 +159,17 @@ private final class Converter {
             return (match.range.length, ordered)
         }
         return nil
+    }
+
+    private func taskMarker(in range: NSRange) -> (length: Int, isDone: Bool)? {
+        let text = string.substring(with: range)
+        guard let match = text.range(of: "^[ \t]*[☐☑☒][ \t]+", options: .regularExpression) else { return nil }
+        return (text[match].utf16.count, !text[match].contains("☐"))
+    }
+
+    private static func isBar(_ box: WordParagraphBlock) -> Bool {
+        box.drawn("left") != nil && box.shading == nil
+            && ["top", "right", "bottom"].allSatisfy { box.drawn($0) == nil }
     }
 
     private static let bullets = "\u{2022}\u{25E6}\u{25AA}\u{00B7}"
@@ -192,6 +215,15 @@ private final class Converter {
                 continue
             }
 
+            if paragraph.isQuote, !paragraph.plain.isEmpty {
+                let end = endOfRun(from: index) { $0.table == nil && !$0.isListItem && $0.isQuote && !$0.plain.isEmpty }
+                blocks.append(paragraphs[index ..< end].map { quoted in
+                    "> " + inline(quoted.contentRange, suppressBold: false).replacingOccurrences(of: "\n", with: "\n> ")
+                }.joined(separator: "\n>\n"))
+                index = end
+                continue
+            }
+
             index += 1
             guard !paragraph.plain.isEmpty else { continue }
 
@@ -213,6 +245,10 @@ private final class Converter {
     }
 
     private func headingLevel(for paragraph: Paragraph) -> Int? {
+        // Word documents and web pages say which paragraphs are headings.
+        // Where one does, nothing about it has to be guessed from its size.
+        if let level = paragraph.statedLevel { return level }
+
         if let rank = headingSizes.firstIndex(of: paragraph.maxFontSize) {
             return rank + 1
         }
@@ -226,12 +262,27 @@ private final class Converter {
     private func listMarkdown(from start: Int, to end: Int) -> String {
         var lines: [String] = []
         var counters: [Int: Int] = [:]
+        // Where the text of the last item at each level starts, which is how
+        // far in anything belonging to it has to be: two under a `-`, three
+        // under a `1.`.
+        var columns: [Int: Int] = [:]
+        var outermostIsOrdered: Bool?
+        // Boxes aren't a list to Word, so how they nest shows only in how far
+        // in they're set.
+        let boxIndents = Set(paragraphs[start ..< end].filter { $0.isDone != nil && $0.lists.isEmpty }.map(\.indent)).sorted()
 
         for paragraph in paragraphs[start ..< end] {
             let text = inline(paragraph.contentRange, suppressBold: false)
             guard !text.isEmpty else { continue }
 
-            let level = max(paragraph.lists.count - 1, 0)
+            let level = paragraph.isDone != nil && paragraph.lists.isEmpty
+                ? boxIndents.firstIndex(of: paragraph.indent) ?? 0
+                : max(paragraph.lists.count - 1, 0)
+            if level == 0 {
+                // A numbered list straight after a bulleted one is a new list.
+                if let outermostIsOrdered, outermostIsOrdered != isOrdered(paragraph) { lines.append("") }
+                outermostIsOrdered = isOrdered(paragraph)
+            }
             counters = counters.filter { $0.key <= level }
 
             let marker: String
@@ -244,7 +295,10 @@ private final class Converter {
                 marker = "-"
             }
 
-            lines.append(String(repeating: "  ", count: level) + marker + " " + text)
+            let indent = level == 0 ? 0 : columns[level - 1] ?? level * 2
+            columns[level] = indent + marker.count + 1
+            let box = paragraph.isDone.map { $0 ? "[x] " : "[ ] " } ?? ""
+            lines.append(String(repeating: " ", count: indent) + marker + " " + box + text)
         }
 
         return lines.joined(separator: "\n")
