@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // betterTextEdit's shared chrome.
@@ -129,29 +130,133 @@ struct LiquidGlassCanvas: NSViewRepresentable {
 /// Lets the content run under the title bar so the window background — blurred
 /// or solid — is continuous behind the toolbar. The title bar, its buttons, and
 /// the toolbar all stay native.
+///
+/// It is also where the window learns the two things SwiftUI has no vocabulary
+/// for: whether the document on screen has unsaved changes, and what should
+/// happen when the red button is clicked. Both need the `NSWindow` itself, and
+/// this is the one place in the app that has one.
 struct WindowConfigurator: NSViewRepresentable {
     var translucent: Bool
     /// The colour the window falls back to when it isn't translucent — the
     /// theme's, so the frame around the content matches what's inside it.
     var background: NSColor
 
-    func makeNSView(context _: Context) -> NSView {
+    func makeCoordinator() -> WindowLifecycle {
+        WindowLifecycle()
+    }
+
+    func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        DispatchQueue.main.async { apply(to: view.window) }
+        DispatchQueue.main.async { apply(to: view.window, through: context.coordinator) }
         return view
     }
 
-    func updateNSView(_ view: NSView, context _: Context) {
-        DispatchQueue.main.async { apply(to: view.window) }
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { apply(to: view.window, through: context.coordinator) }
     }
 
-    private func apply(to window: NSWindow?) {
+    private func apply(to window: NSWindow?, through lifecycle: WindowLifecycle) {
         guard let window else { return }
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true
         // A non-opaque window is what lets the behind-window blur show through.
         window.isOpaque = !translucent
         window.backgroundColor = translucent ? .clear : background
+        lifecycle.take(over: window)
+    }
+}
+
+/// The window's unsaved dot, its close button, and the Edit menu's Undo.
+///
+/// All three are AppKit's rather than SwiftUI's. The dot is `isDocumentEdited`,
+/// which nothing in SwiftUI sets; the red button goes straight to AppKit and
+/// never asks the app about unsaved work; and Undo is resolved through the
+/// responder chain, which is exactly why it must not be a `CommandGroup` — an
+/// app-wide Undo item takes ⌘Z away from every text view in the window.
+///
+/// It installs itself as the window's delegate but does not displace the one
+/// SwiftUI put there. `responds(to:)` and `forwardingTarget(for:)` hand every
+/// message this class doesn't implement straight on, and the one it does
+/// implement — `windowShouldClose` — asks the previous delegate too before
+/// answering yes.
+@MainActor
+final class WindowLifecycle: NSObject, NSWindowDelegate {
+    private weak var window: NSWindow?
+    private weak var previous: NSWindowDelegate?
+    private var editedObserver: AnyCancellable?
+    /// What `windowWillReturnUndoManager` answers with when the tab on screen
+    /// isn't a PDF — the same thing `NSWindow` would have made for itself had
+    /// nobody implemented the method.
+    private lazy var fallbackUndoManager = UndoManager()
+
+    func take(over window: NSWindow) {
+        // `apply(to:)` runs on every SwiftUI update, so this is reached many
+        // times for the one window and must be idempotent.
+        if self.window !== window {
+            self.window = window
+            if window.delegate !== self {
+                previous = window.delegate
+                window.delegate = self
+            }
+        }
+        if editedObserver == nil {
+            editedObserver = AppModel.shared.$selection.sink { [weak self] selection in
+                self?.window?.isDocumentEdited = selection.isModified
+            }
+        }
+        window.isDocumentEdited = AppModel.shared.selection.isModified
+    }
+
+    // MARK: Closing
+
+    /// The red button runs the same review quitting does. Cancel anywhere in it
+    /// leaves the window exactly where it was.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard AppModel.shared.reviewUnsavedChanges(before: .closingTheWindow) else { return false }
+        guard let previous, previous.responds(to: #selector(NSWindowDelegate.windowShouldClose(_:))) else {
+            return true
+        }
+        return previous.windowShouldClose?(sender) ?? true
+    }
+
+    /// Once the window really is going, the documents go with it. They have all
+    /// just been reviewed, and leaving them in the singleton would strand them
+    /// somewhere with no window to reach them through — and have the next quit
+    /// ask again about changes already given up.
+    func windowWillClose(_ notification: Notification) {
+        AppModel.shared.discardAllDocuments()
+        if let previous, previous.responds(to: #selector(NSWindowDelegate.windowWillClose(_:))) {
+            previous.windowWillClose?(notification)
+        }
+    }
+
+    // MARK: Undo
+
+    /// The undo manager for anything in the window that doesn't bring its own.
+    ///
+    /// A text view answers for itself long before the chain reaches the window,
+    /// so this never touches ⌘Z in the editor. What it catches is the PDF tab
+    /// at the moment the keyboard focus is somewhere other than the page — a
+    /// toolbar control, or a window that has just been brought forward — where
+    /// the chain would otherwise reach nobody who has heard of the edit.
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
+        if let session = AppModel.shared.selectedDocument?.pdfSession {
+            return PDFUndoBridge.manager(for: session)
+        }
+        if let previous, previous.responds(to: #selector(NSWindowDelegate.windowWillReturnUndoManager(_:))) {
+            return previous.windowWillReturnUndoManager?(window)
+        }
+        return fallbackUndoManager
+    }
+
+    // MARK: Passing everything else on
+
+    override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || previous?.responds(to: selector) == true
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? {
+        previous?.responds(to: selector) == true ? previous : nil
     }
 }
 

@@ -15,12 +15,17 @@ struct ThemeSettings: View {
     @State private var failure: ImportFailure?
 
     var body: some View {
+        // `SettingsGroup`, not `Section`: `SettingsPage` is a hand-built column
+        // rather than a `List` or a `Form`, so a `Section`'s header and footer
+        // were simply dropped — this was the one pane in Settings with no group
+        // labels at all, and its explanation floated free of the buttons it
+        // belonged to.
         SettingsPage {
-            Section("Built-in") {
+            SettingsGroup("Built-in") {
                 ThemeGallery(themes: BuiltInThemes.all, selection: selection)
             }
 
-            Section("Imported") {
+            SettingsGroup("Imported") {
                 if themes.imported.isEmpty {
                     Text("Themes you bring in from VS Code or Cursor appear here.")
                         .foregroundStyle(.secondary)
@@ -34,18 +39,23 @@ struct ThemeSettings: View {
                 }
             }
 
-            Section {
+            SettingsGroup("Import") {
+                // Stacked rather than in a row: the longest of the three
+                // titles is most of a narrow window's width on its own, and a
+                // button that truncates its own name is worse than a column.
                 Button("Browse VS Code & Cursor Themes…") { browsing = true }
                     .help("Look through the themes already installed in the editors on this Mac")
                 Button("Import Theme File…") { importFile() }
                     .help("Open a .json theme, a .vsix extension, or a .tmTheme file")
                 Button("Reveal Themes Folder") { themes.revealThemesFolder() }
                     .help("Imported themes are plain JSON files you can edit by hand")
-            } footer: {
+
                 Text("Themes from VS Code, Cursor, VSCodium, and Windsurf all use the same format, "
                     + "and betterTextEdit reads any of them.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 520, alignment: .leading)
             }
         }
         .sheet(isPresented: $browsing) {
@@ -127,20 +137,73 @@ private struct ThemeGallery: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: 10) {
             ForEach(themes) { theme in
-                ThemeCard(theme: theme, selected: theme.id == selection, remove: remove)
-                    .onTapGesture { selection = theme.id }
+                ThemeChoice(
+                    theme: theme,
+                    selected: theme.id == selection,
+                    choose: { selection = theme.id },
+                    remove: remove
+                )
             }
         }
         .padding(.vertical, 4)
     }
 }
 
-private struct ThemeCard: View {
+/// One card in the gallery, and the control that picks it.
+///
+/// A real `Button` rather than a tap gesture on a stack: that is what gives the
+/// card a focus ring, a pressed state, a role in the accessibility tree, and a
+/// way to reach it with Full Keyboard Access. The trash sits *beside* the
+/// button rather than inside its label, because a control nested in another
+/// control's label can't be clicked.
+private struct ThemeChoice: View {
     let theme: EditorTheme
     let selected: Bool
+    let choose: () -> Void
     var remove: ((EditorTheme) -> Void)?
 
     @State private var hovering = false
+
+    var body: some View {
+        Button(action: choose) {
+            ThemeCard(theme: theme, selected: selected, reservesRemoveSpace: remove != nil)
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottomTrailing) {
+            if let remove {
+                Button {
+                    remove(theme)
+                } label: {
+                    Image(systemName: "trash")
+                        .imageScale(.small)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .opacity(hovering ? 1 : 0)
+                .help("Remove this theme")
+                .accessibilityLabel("Remove \(theme.name)")
+            }
+        }
+        .onHover { hovering = $0 }
+        .help(theme.followsSystem ? "Follows the Light and Dark setting in System Settings" : theme.name)
+        .accessibilityLabel(theme.name)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        // The hover-only trash is no use to a keyboard, so removal is on the
+        // menu too.
+        .contextMenu {
+            if let remove {
+                Button("Remove Theme") { remove(theme) }
+            }
+        }
+    }
+}
+
+private struct ThemeCard: View {
+    let theme: EditorTheme
+    let selected: Bool
+    /// Whether to leave room on the name row for the remove button that sits
+    /// over it, so a long name doesn't run underneath the trash.
+    var reservesRemoveSpace = false
 
     private var resolved: ResolvedTheme { ResolvedTheme(theme) }
 
@@ -167,22 +230,12 @@ private struct ThemeCard: View {
 
                 Spacer(minLength: 0)
 
-                if let remove, hovering {
-                    Button {
-                        remove(theme)
-                    } label: {
-                        Image(systemName: "trash")
-                            .imageScale(.small)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("Remove this theme")
+                if reservesRemoveSpace {
+                    Color.clear.frame(width: 16, height: 16)
                 }
             }
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .help(theme.followsSystem ? "Follows the Light and Dark setting in System Settings" : theme.name)
     }
 }
 

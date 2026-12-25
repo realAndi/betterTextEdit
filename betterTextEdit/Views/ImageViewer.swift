@@ -45,6 +45,19 @@ struct ImageViewer: View {
         .task(id: TaskKey(playing: playing, frames: document.frames.count)) {
             await animate()
         }
+        // ⌘+, ⌘- and ⌘0 from the View menu. A menu item has no view to aim at,
+        // so it says what it wants and the viewer on screen does it. It has to
+        // be the viewer: stepping up out of "fit" carries on from the size the
+        // picture is actually being shown at, and only `scale` knows that.
+        .onReceive(NotificationCenter.default.publisher(for: .editorZoomIn)) { _ in
+            zoom(by: Self.step)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .editorZoomOut)) { _ in
+            zoom(by: 1 / Self.step)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .editorZoomToFit)) { _ in
+            zoom = 0
+        }
     }
 
     // MARK: - Scale

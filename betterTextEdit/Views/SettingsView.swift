@@ -25,6 +25,8 @@ enum SettingsKey {
     /// The id of the chosen editor theme — see `ThemeStore`.
     static let themeID = "theme.id"
     static let sidebarVisible = "sidebar.visible"
+    /// Paths of the files most recently opened — see `RecentDocuments`.
+    static let recentDocuments = "recent.documents"
     static let pdfZoom = "editor.pdfZoom"
     static let imageZoom = "image.zoom"
     static let previewJavaScript = "preview.javaScript"
@@ -473,23 +475,30 @@ private struct SettingsSectionRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: section.symbol)
-                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-                .frame(width: 18)
-            Text(section.label)
-                .fontWeight(selected ? .medium : .regular)
-            Spacer(minLength: 0)
+        // A `Button`, not a tap gesture on a stack: a settings list that only
+        // answers the mouse leaves the Themes and File Types panes unreachable
+        // from the keyboard, and reads out to VoiceOver as static text.
+        Button(action: select) {
+            HStack(spacing: 8) {
+                Image(systemName: section.symbol)
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .frame(width: 18)
+                Text(section.label)
+                    .fontWeight(selected ? .medium : .regular)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(rowBackground)
+            )
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 8)
-        .frame(height: 28)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(rowBackground)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture(perform: select)
+        .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .accessibilityLabel(section.label)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     private var rowBackground: Color {
@@ -689,10 +698,20 @@ struct WindowAppearanceControls: View {
     @AppStorage(SettingsKey.windowSurface) private var surfaceRaw = WindowSurface.glass.rawValue
     @AppStorage(SettingsKey.glassOpacity) private var glassOpacity = 0.0
 
+    /// The side effect lives with the mutation.
+    ///
+    /// Writing the key is not what makes the windows change: something has to
+    /// hand the choice to `NSApp`. That used to be an `.onChange` bolted to the
+    /// "Reset Appearance" button at the foot of the pane, which worked only for
+    /// as long as that unrelated button happened to be on screen beside the
+    /// picker. Here it can't be separated from the setting it applies.
     private var appearance: Binding<AppearanceMode> {
         Binding(
             get: { AppearanceMode(rawValue: appearanceRaw) ?? .system },
-            set: { appearanceRaw = $0.rawValue }
+            set: {
+                appearanceRaw = $0.rawValue
+                ThemeStore.shared.applyAppearance()
+            }
         )
     }
 
@@ -769,8 +788,5 @@ struct WindowAppearanceControls: View {
 
         Button("Reset Appearance") { glassOpacity = 0 }
             .disabled(!surface.wrappedValue.isTranslucent || glassOpacity == 0)
-            .onChange(of: appearanceRaw) { _, _ in
-                ThemeStore.shared.applyAppearance()
-            }
     }
 }

@@ -50,42 +50,167 @@
 		A10000000000000000000116 /* PresetSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000116 /* PresetSettings.swift */; };
 		A10000000000000000000117 /* UpdaterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000117 /* UpdaterService.swift */; };
 		A10000000000000000000200 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = E30000000000000000000001 /* Sparkle */; };
-		A10000000000000000000300 /* PDFEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000300 /* PDFEditing.swift */; };
 		A10000000000000000000301 /* TextRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000301 /* TextRecognizer.swift */; };
-		A10000000000000000000302 /* PDFSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000302 /* PDFSidebar.swift */; };
-		A10000000000000000000303 /* PDFCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000303 /* PDFCommands.swift */; };
 		A10000000000000000000304 /* AppModel+PDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000304 /* AppModel+PDF.swift */; };
 		A10000000000000000000403 /* TextFileFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000403 /* TextFileFormat.swift */; };
 		A10000000000000000000404 /* SafeFileWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000404 /* SafeFileWriter.swift */; };
 		A10000000000000000000405 /* WordObjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000405 /* WordObjects.swift */; };
 		A10000000000000000000407 /* WordTypesetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000407 /* WordTypesetter.swift */; };
-		A100000000000000000000600 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000600 /* MarkdownDocument.swift */; };
-		A100000000000000000000601 /* TextEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000601 /* TextEditing.swift */; };
-		A100000000000000000000602 /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000602 /* FileWatcher.swift */; };
-		A100000000000000000000603 /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000603 /* DraftStore.swift */; };
-		A100000000000000000000604 /* MarkdownHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000604 /* MarkdownHTML.swift */; };
-		A100000000000000000000605 /* MarkdownRichText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000605 /* MarkdownRichText.swift */; };
-		A100000000000000000000606 /* MarkdownSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000606 /* MarkdownSession.swift */; };
-		A100000000000000000000700 /* MarkdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000700 /* MarkdownTests.swift */; };
-		A100000000000000000000701 /* TextEditingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000701 /* TextEditingTests.swift */; };
-		A100000000000000000000702 /* FileSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000702 /* FileSafetyTests.swift */; };
-		A100000000000000000000800 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000600 /* MarkdownDocument.swift */; };
-		A100000000000000000000801 /* TextEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000601 /* TextEditing.swift */; };
-		A100000000000000000000802 /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000602 /* FileWatcher.swift */; };
-		A100000000000000000000803 /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000603 /* DraftStore.swift */; };
-		A100000000000000000000804 /* MarkdownHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000604 /* MarkdownHTML.swift */; };
-		A100000000000000000000805 /* MarkdownRichText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000605 /* MarkdownRichText.swift */; };
-		A100000000000000000000806 /* RichTextMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* RichTextMarkdown.swift */; };
-		A100000000000000000000807 /* DocxReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000402 /* DocxReader.swift */; };
-		A100000000000000000000808 /* DocxWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000401 /* DocxWriter.swift */; };
-		A100000000000000000000809 /* WordObjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000405 /* WordObjects.swift */; };
-		A10000000000000000000080A /* WordTypesetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000407 /* WordTypesetter.swift */; };
-		A10000000000000000000080B /* ZipWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000400 /* ZipWriter.swift */; };
-		A10000000000000000000080C /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000F5 /* ZipArchive.swift */; };
-		A10000000000000000000080D /* RichTextDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000F1 /* RichTextDocument.swift */; };
-		A10000000000000000000080E /* SafeFileWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000404 /* SafeFileWriter.swift */; };
-		A10000000000000000000080F /* TextFileFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000403 /* TextFileFormat.swift */; };
+		A10000000000000000000600 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000600 /* MarkdownDocument.swift */; };
+		A10000000000000000000601 /* TextEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000601 /* TextEditing.swift */; };
+		A10000000000000000000602 /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000602 /* FileWatcher.swift */; };
+		A10000000000000000000603 /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000603 /* DraftStore.swift */; };
+		A10000000000000000000604 /* MarkdownHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000604 /* MarkdownHTML.swift */; };
+		A10000000000000000000605 /* MarkdownRichText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000605 /* MarkdownRichText.swift */; };
+		A10000000000000000000606 /* MarkdownSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000606 /* MarkdownSession.swift */; };
+		A10000000000000000000700 /* MarkdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000700 /* MarkdownTests.swift */; };
+		A10000000000000000000701 /* TextEditingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000701 /* TextEditingTests.swift */; };
+		A10000000000000000000702 /* FileSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000702 /* FileSafetyTests.swift */; };
+		A10000000000000000000800 /* MarkdownDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000600 /* MarkdownDocument.swift */; };
+		A10000000000000000000801 /* TextEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000601 /* TextEditing.swift */; };
+		A10000000000000000000802 /* FileWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000602 /* FileWatcher.swift */; };
+		A10000000000000000000803 /* DraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000603 /* DraftStore.swift */; };
+		A10000000000000000000804 /* MarkdownHTML.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000604 /* MarkdownHTML.swift */; };
+		A10000000000000000000805 /* MarkdownRichText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000605 /* MarkdownRichText.swift */; };
+		A10000000000000000000806 /* RichTextMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* RichTextMarkdown.swift */; };
+		A10000000000000000000807 /* DocxReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000402 /* DocxReader.swift */; };
+		A10000000000000000000808 /* DocxWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000401 /* DocxWriter.swift */; };
+		A10000000000000000000809 /* WordObjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000405 /* WordObjects.swift */; };
+		A1000000000000000000080A /* WordTypesetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000407 /* WordTypesetter.swift */; };
+		A1000000000000000000080B /* ZipWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000400 /* ZipWriter.swift */; };
+		A1000000000000000000080C /* ZipArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000F5 /* ZipArchive.swift */; };
+		A1000000000000000000080D /* RichTextDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000F1 /* RichTextDocument.swift */; };
+		A1000000000000000000080E /* SafeFileWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000404 /* SafeFileWriter.swift */; };
+		A1000000000000000000080F /* TextFileFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000403 /* TextFileFormat.swift */; };
 		A100000000000000000008F0 /* PDFExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000FC /* PDFExporter.swift */; };
+		A10000000000000000000A00 /* PDFAnnotationWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A00 /* PDFAnnotationWriter.swift */; };
+		A10000000000000000000A01 /* PDFBatchRasterizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A01 /* PDFBatchRasterizer.swift */; };
+		A10000000000000000000A02 /* PDFBatchRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A02 /* PDFBatchRunner.swift */; };
+		A10000000000000000000A03 /* PDFBatchSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A03 /* PDFBatchSheet.swift */; };
+		A10000000000000000000A04 /* PDFComments.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A04 /* PDFComments.swift */; };
+		A10000000000000000000A05 /* PDFCommentsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A05 /* PDFCommentsPanel.swift */; };
+		A10000000000000000000A06 /* PDFContentAppender.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A06 /* PDFContentAppender.swift */; };
+		A10000000000000000000A07 /* PDFContentStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A07 /* PDFContentStream.swift */; };
+		A10000000000000000000A08 /* PDFDecorationPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A08 /* PDFDecorationPresets.swift */; };
+		A10000000000000000000A09 /* PDFDecorationSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A09 /* PDFDecorationSheets.swift */; };
+		A10000000000000000000A0A /* PDFDecorationWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0A /* PDFDecorationWriter.swift */; };
+		A10000000000000000000A0B /* PDFDocumentRewriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0B /* PDFDocumentRewriter.swift */; };
+		A10000000000000000000A0C /* PDFDocumentWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0C /* PDFDocumentWriter.swift */; };
+		A10000000000000000000A0D /* PDFEditSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0D /* PDFEditSession.swift */; };
+		A10000000000000000000A0E /* PDFFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0E /* PDFFile.swift */; };
+		A10000000000000000000A0F /* PDFFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0F /* PDFFilters.swift */; };
+		A10000000000000000000A10 /* PDFFlattener.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A10 /* PDFFlattener.swift */; };
+		A10000000000000000000A11 /* PDFFontEmbedder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A11 /* PDFFontEmbedder.swift */; };
+		A10000000000000000000A12 /* PDFFontSubsetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A12 /* PDFFontSubsetter.swift */; };
+		A10000000000000000000A13 /* PDFFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A13 /* PDFFonts.swift */; };
+		A10000000000000000000A14 /* PDFFormFilling.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A14 /* PDFFormFilling.swift */; };
+		A10000000000000000000A15 /* PDFFormReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A15 /* PDFFormReader.swift */; };
+		A10000000000000000000A16 /* PDFFormWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A16 /* PDFFormWriter.swift */; };
+		A10000000000000000000A17 /* PDFGlyphList.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A17 /* PDFGlyphList.swift */; };
+		A10000000000000000000A18 /* PDFImageWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A18 /* PDFImageWriter.swift */; };
+		A10000000000000000000A19 /* PDFInlineEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A19 /* PDFInlineEditor.swift */; };
+		A10000000000000000000A1A /* PDFLinkWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1A /* PDFLinkWriter.swift */; };
+		A10000000000000000000A1B /* PDFMarkWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1B /* PDFMarkWriter.swift */; };
+		A10000000000000000000A1C /* PDFMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1C /* PDFMetadata.swift */; };
+		A10000000000000000000A1D /* PDFOCRWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1D /* PDFOCRWriter.swift */; };
+		A10000000000000000000A1E /* PDFObjectWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1E /* PDFObjectWriter.swift */; };
+		A10000000000000000000A1F /* PDFPageOperations.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1F /* PDFPageOperations.swift */; };
+		A10000000000000000000A20 /* PDFReflow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A20 /* PDFReflow.swift */; };
+		A10000000000000000000A21 /* PDFReplace.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A21 /* PDFReplace.swift */; };
+		A10000000000000000000A22 /* PDFScanAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A22 /* PDFScanAssembly.swift */; };
+		A10000000000000000000A23 /* PDFSignature.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A23 /* PDFSignature.swift */; };
+		A10000000000000000000A24 /* PDFSignatureSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A24 /* PDFSignatureSheet.swift */; };
+		A10000000000000000000A25 /* PDFSpaceAudit.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A25 /* PDFSpaceAudit.swift */; };
+		A10000000000000000000A26 /* PDFSpaceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A26 /* PDFSpaceSheet.swift */; };
+		A10000000000000000000A27 /* PDFStructuredText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A27 /* PDFStructuredText.swift */; };
+		A10000000000000000000A28 /* PDFSyntax.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A28 /* PDFSyntax.swift */; };
+		A10000000000000000000A29 /* PDFTextBlocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A29 /* PDFTextBlocks.swift */; };
+		A10000000000000000000A2A /* PDFTextLines.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2A /* PDFTextLines.swift */; };
+		A10000000000000000000A2B /* PDFTextModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2B /* PDFTextModel.swift */; };
+		A10000000000000000000A2C /* PDFTextRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2C /* PDFTextRecognizer.swift */; };
+		A10000000000000000000A2D /* PDFTextRewriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2D /* PDFTextRewriter.swift */; };
+		A10000000000000000000A2E /* PDFTextSetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2E /* PDFTextSetter.swift */; };
+		A10000000000000000000A2F /* RecentDocuments.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2F /* RecentDocuments.swift */; };
+		A10000000000000000000A30 /* RecognitionBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A30 /* RecognitionBanner.swift */; };
+		A10000000000000000000A31 /* ScanCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A31 /* ScanCleanup.swift */; };
+		A10000000000000000000A32 /* ScanImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A32 /* ScanImport.swift */; };
+		A10000000000000000000A33 /* ScannerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A33 /* ScannerSheet.swift */; };
+		A10000000000000000000A34 /* SignatureStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A34 /* SignatureStore.swift */; };
+		A10000000000000000000A35 /* AnnotationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A35 /* AnnotationTests.swift */; };
+		A10000000000000000000A36 /* BatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A36 /* BatchTests.swift */; };
+		A10000000000000000000A37 /* BlockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A37 /* BlockTests.swift */; };
+		A10000000000000000000A38 /* CommentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A38 /* CommentTests.swift */; };
+		A10000000000000000000A39 /* Corpus.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A39 /* Corpus.swift */; };
+		A10000000000000000000A3A /* CorpusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A3A /* CorpusTests.swift */; };
+		A10000000000000000000A3B /* CrossPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A3B /* CrossPageTests.swift */; };
+		A10000000000000000000A3C /* DecorationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A3C /* DecorationTests.swift */; };
+		A10000000000000000000A3D /* DeletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A3D /* DeletionTests.swift */; };
+		A10000000000000000000A3E /* FilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A3E /* FilterTests.swift */; };
+		A10000000000000000000A3F /* FlattenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A3F /* FlattenTests.swift */; };
+		A10000000000000000000A40 /* FolderBatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A40 /* FolderBatchTests.swift */; };
+		A10000000000000000000A41 /* FontSubsetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A41 /* FontSubsetTests.swift */; };
+		A10000000000000000000A42 /* FontTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A42 /* FontTests.swift */; };
+		A10000000000000000000A43 /* FormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A43 /* FormTests.swift */; };
+		A10000000000000000000A44 /* FrameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A44 /* FrameTests.swift */; };
+		A10000000000000000000A45 /* GenerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A45 /* GenerationTests.swift */; };
+		A10000000000000000000A46 /* ImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A46 /* ImageTests.swift */; };
+		A10000000000000000000A47 /* InsertionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A47 /* InsertionTests.swift */; };
+		A10000000000000000000A48 /* LinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A48 /* LinkTests.swift */; };
+		A10000000000000000000A49 /* MarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A49 /* MarkTests.swift */; };
+		A10000000000000000000A4A /* OCRTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A4A /* OCRTests.swift */; };
+		A10000000000000000000A4B /* PageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A4B /* PageTests.swift */; };
+		A10000000000000000000A4C /* PageUnderTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A4C /* PageUnderTest.swift */; };
+		A10000000000000000000A4D /* ReflowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A4D /* ReflowTests.swift */; };
+		A10000000000000000000A4E /* ReplaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A4E /* ReplaceTests.swift */; };
+		A10000000000000000000A4F /* RewriteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A4F /* RewriteTests.swift */; };
+		A10000000000000000000A50 /* ScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A50 /* ScanTests.swift */; };
+		A10000000000000000000A51 /* SetterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A51 /* SetterTests.swift */; };
+		A10000000000000000000A52 /* SignatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A52 /* SignatureTests.swift */; };
+		A10000000000000000000A53 /* SpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A53 /* SpaceTests.swift */; };
+		A10000000000000000000A54 /* StructureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A54 /* StructureTests.swift */; };
+		A10000000000000000000A55 /* PDFAnnotationWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A00 /* PDFAnnotationWriter.swift */; };
+		A10000000000000000000A56 /* PDFBatchRasterizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A01 /* PDFBatchRasterizer.swift */; };
+		A10000000000000000000A57 /* PDFBatchRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A02 /* PDFBatchRunner.swift */; };
+		A10000000000000000000A58 /* PDFComments.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A04 /* PDFComments.swift */; };
+		A10000000000000000000A59 /* PDFContentAppender.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A06 /* PDFContentAppender.swift */; };
+		A10000000000000000000A5A /* PDFContentStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A07 /* PDFContentStream.swift */; };
+		A10000000000000000000A5B /* PDFDecorationPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A08 /* PDFDecorationPresets.swift */; };
+		A10000000000000000000A5C /* PDFDecorationWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0A /* PDFDecorationWriter.swift */; };
+		A10000000000000000000A5D /* PDFDocumentRewriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0B /* PDFDocumentRewriter.swift */; };
+		A10000000000000000000A5E /* PDFDocumentWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0C /* PDFDocumentWriter.swift */; };
+		A10000000000000000000A5F /* PDFEditSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0D /* PDFEditSession.swift */; };
+		A10000000000000000000A60 /* PDFFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0E /* PDFFile.swift */; };
+		A10000000000000000000A61 /* PDFFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A0F /* PDFFilters.swift */; };
+		A10000000000000000000A62 /* PDFFlattener.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A10 /* PDFFlattener.swift */; };
+		A10000000000000000000A63 /* PDFFontEmbedder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A11 /* PDFFontEmbedder.swift */; };
+		A10000000000000000000A64 /* PDFFontSubsetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A12 /* PDFFontSubsetter.swift */; };
+		A10000000000000000000A65 /* PDFFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A13 /* PDFFonts.swift */; };
+		A10000000000000000000A66 /* PDFFormReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A15 /* PDFFormReader.swift */; };
+		A10000000000000000000A67 /* PDFFormWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A16 /* PDFFormWriter.swift */; };
+		A10000000000000000000A68 /* PDFGlyphList.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A17 /* PDFGlyphList.swift */; };
+		A10000000000000000000A69 /* PDFImageExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000000000000F7 /* PDFImageExtractor.swift */; };
+		A10000000000000000000A6A /* PDFImageWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A18 /* PDFImageWriter.swift */; };
+		A10000000000000000000A6B /* PDFLinkWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1A /* PDFLinkWriter.swift */; };
+		A10000000000000000000A6C /* PDFMarkWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1B /* PDFMarkWriter.swift */; };
+		A10000000000000000000A6D /* PDFMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1C /* PDFMetadata.swift */; };
+		A10000000000000000000A6E /* PDFOCRWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1D /* PDFOCRWriter.swift */; };
+		A10000000000000000000A6F /* PDFObjectWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1E /* PDFObjectWriter.swift */; };
+		A10000000000000000000A70 /* PDFPageOperations.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A1F /* PDFPageOperations.swift */; };
+		A10000000000000000000A71 /* PDFReflow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A20 /* PDFReflow.swift */; };
+		A10000000000000000000A72 /* PDFReplace.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A21 /* PDFReplace.swift */; };
+		A10000000000000000000A73 /* PDFScanAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A22 /* PDFScanAssembly.swift */; };
+		A10000000000000000000A74 /* PDFSignature.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A23 /* PDFSignature.swift */; };
+		A10000000000000000000A75 /* PDFSpaceAudit.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A25 /* PDFSpaceAudit.swift */; };
+		A10000000000000000000A76 /* PDFStructuredText.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A27 /* PDFStructuredText.swift */; };
+		A10000000000000000000A77 /* PDFSyntax.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A28 /* PDFSyntax.swift */; };
+		A10000000000000000000A78 /* PDFTextBlocks.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A29 /* PDFTextBlocks.swift */; };
+		A10000000000000000000A79 /* PDFTextLines.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2A /* PDFTextLines.swift */; };
+		A10000000000000000000A7A /* PDFTextModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2B /* PDFTextModel.swift */; };
+		A10000000000000000000A7B /* PDFTextRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2C /* PDFTextRecognizer.swift */; };
+		A10000000000000000000A7C /* PDFTextRewriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2D /* PDFTextRewriter.swift */; };
+		A10000000000000000000A7D /* PDFTextSetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A2E /* PDFTextSetter.swift */; };
+		A10000000000000000000A7E /* ScanCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A31 /* ScanCleanup.swift */; };
+		A10000000000000000000A7F /* SignatureStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000A34 /* SignatureStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -133,26 +258,108 @@
 		B100000000000000000000FE /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		B10000000000000000000500 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
 		B1000000000000000000000C /* betterTextEdit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = betterTextEdit.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		B10000000000000000000300 /* PDFEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFEditing.swift; sourceTree = "<group>"; };
 		B10000000000000000000301 /* TextRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextRecognizer.swift; sourceTree = "<group>"; };
-		B10000000000000000000302 /* PDFSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSidebar.swift; sourceTree = "<group>"; };
-		B10000000000000000000303 /* PDFCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFCommands.swift; sourceTree = "<group>"; };
 		B10000000000000000000304 /* AppModel+PDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+PDF.swift"; sourceTree = "<group>"; };
 		B10000000000000000000403 /* TextFileFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextFileFormat.swift; sourceTree = "<group>"; };
 		B10000000000000000000404 /* SafeFileWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafeFileWriter.swift; sourceTree = "<group>"; };
 		B10000000000000000000405 /* WordObjects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordObjects.swift; sourceTree = "<group>"; };
 		B10000000000000000000407 /* WordTypesetter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordTypesetter.swift; sourceTree = "<group>"; };
-		B100000000000000000000600 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
-		B100000000000000000000601 /* TextEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextEditing.swift; sourceTree = "<group>"; };
-		B100000000000000000000602 /* FileWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileWatcher.swift; sourceTree = "<group>"; };
-		B100000000000000000000603 /* DraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftStore.swift; sourceTree = "<group>"; };
-		B100000000000000000000604 /* MarkdownHTML.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownHTML.swift; sourceTree = "<group>"; };
-		B100000000000000000000605 /* MarkdownRichText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRichText.swift; sourceTree = "<group>"; };
-		B100000000000000000000606 /* MarkdownSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSession.swift; sourceTree = "<group>"; };
-		B100000000000000000000700 /* MarkdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTests.swift; sourceTree = "<group>"; };
-		B100000000000000000000701 /* TextEditingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextEditingTests.swift; sourceTree = "<group>"; };
-		B100000000000000000000702 /* FileSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSafetyTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000600 /* MarkdownDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownDocument.swift; sourceTree = "<group>"; };
+		B10000000000000000000601 /* TextEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextEditing.swift; sourceTree = "<group>"; };
+		B10000000000000000000602 /* FileWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileWatcher.swift; sourceTree = "<group>"; };
+		B10000000000000000000603 /* DraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftStore.swift; sourceTree = "<group>"; };
+		B10000000000000000000604 /* MarkdownHTML.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownHTML.swift; sourceTree = "<group>"; };
+		B10000000000000000000605 /* MarkdownRichText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRichText.swift; sourceTree = "<group>"; };
+		B10000000000000000000606 /* MarkdownSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSession.swift; sourceTree = "<group>"; };
+		B10000000000000000000700 /* MarkdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000701 /* TextEditingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextEditingTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000702 /* FileSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSafetyTests.swift; sourceTree = "<group>"; };
 		B10000000000000000000900 /* betterTextEditTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = betterTextEditTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000000000000000000A00 /* PDFAnnotationWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFAnnotationWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A01 /* PDFBatchRasterizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFBatchRasterizer.swift; sourceTree = "<group>"; };
+		B10000000000000000000A02 /* PDFBatchRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFBatchRunner.swift; sourceTree = "<group>"; };
+		B10000000000000000000A03 /* PDFBatchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFBatchSheet.swift; sourceTree = "<group>"; };
+		B10000000000000000000A04 /* PDFComments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFComments.swift; sourceTree = "<group>"; };
+		B10000000000000000000A05 /* PDFCommentsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFCommentsPanel.swift; sourceTree = "<group>"; };
+		B10000000000000000000A06 /* PDFContentAppender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFContentAppender.swift; sourceTree = "<group>"; };
+		B10000000000000000000A07 /* PDFContentStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFContentStream.swift; sourceTree = "<group>"; };
+		B10000000000000000000A08 /* PDFDecorationPresets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFDecorationPresets.swift; sourceTree = "<group>"; };
+		B10000000000000000000A09 /* PDFDecorationSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFDecorationSheets.swift; sourceTree = "<group>"; };
+		B10000000000000000000A0A /* PDFDecorationWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFDecorationWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A0B /* PDFDocumentRewriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFDocumentRewriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A0C /* PDFDocumentWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFDocumentWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A0D /* PDFEditSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFEditSession.swift; sourceTree = "<group>"; };
+		B10000000000000000000A0E /* PDFFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFile.swift; sourceTree = "<group>"; };
+		B10000000000000000000A0F /* PDFFilters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFilters.swift; sourceTree = "<group>"; };
+		B10000000000000000000A10 /* PDFFlattener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFlattener.swift; sourceTree = "<group>"; };
+		B10000000000000000000A11 /* PDFFontEmbedder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFontEmbedder.swift; sourceTree = "<group>"; };
+		B10000000000000000000A12 /* PDFFontSubsetter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFontSubsetter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A13 /* PDFFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFonts.swift; sourceTree = "<group>"; };
+		B10000000000000000000A14 /* PDFFormFilling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFormFilling.swift; sourceTree = "<group>"; };
+		B10000000000000000000A15 /* PDFFormReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFormReader.swift; sourceTree = "<group>"; };
+		B10000000000000000000A16 /* PDFFormWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFFormWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A17 /* PDFGlyphList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFGlyphList.swift; sourceTree = "<group>"; };
+		B10000000000000000000A18 /* PDFImageWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFImageWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A19 /* PDFInlineEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFInlineEditor.swift; sourceTree = "<group>"; };
+		B10000000000000000000A1A /* PDFLinkWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFLinkWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A1B /* PDFMarkWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFMarkWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A1C /* PDFMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFMetadata.swift; sourceTree = "<group>"; };
+		B10000000000000000000A1D /* PDFOCRWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFOCRWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A1E /* PDFObjectWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFObjectWriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A1F /* PDFPageOperations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFPageOperations.swift; sourceTree = "<group>"; };
+		B10000000000000000000A20 /* PDFReflow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFReflow.swift; sourceTree = "<group>"; };
+		B10000000000000000000A21 /* PDFReplace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFReplace.swift; sourceTree = "<group>"; };
+		B10000000000000000000A22 /* PDFScanAssembly.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFScanAssembly.swift; sourceTree = "<group>"; };
+		B10000000000000000000A23 /* PDFSignature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSignature.swift; sourceTree = "<group>"; };
+		B10000000000000000000A24 /* PDFSignatureSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSignatureSheet.swift; sourceTree = "<group>"; };
+		B10000000000000000000A25 /* PDFSpaceAudit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSpaceAudit.swift; sourceTree = "<group>"; };
+		B10000000000000000000A26 /* PDFSpaceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSpaceSheet.swift; sourceTree = "<group>"; };
+		B10000000000000000000A27 /* PDFStructuredText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFStructuredText.swift; sourceTree = "<group>"; };
+		B10000000000000000000A28 /* PDFSyntax.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSyntax.swift; sourceTree = "<group>"; };
+		B10000000000000000000A29 /* PDFTextBlocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTextBlocks.swift; sourceTree = "<group>"; };
+		B10000000000000000000A2A /* PDFTextLines.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTextLines.swift; sourceTree = "<group>"; };
+		B10000000000000000000A2B /* PDFTextModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTextModel.swift; sourceTree = "<group>"; };
+		B10000000000000000000A2C /* PDFTextRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTextRecognizer.swift; sourceTree = "<group>"; };
+		B10000000000000000000A2D /* PDFTextRewriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTextRewriter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A2E /* PDFTextSetter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTextSetter.swift; sourceTree = "<group>"; };
+		B10000000000000000000A2F /* RecentDocuments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentDocuments.swift; sourceTree = "<group>"; };
+		B10000000000000000000A30 /* RecognitionBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecognitionBanner.swift; sourceTree = "<group>"; };
+		B10000000000000000000A31 /* ScanCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanCleanup.swift; sourceTree = "<group>"; };
+		B10000000000000000000A32 /* ScanImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanImport.swift; sourceTree = "<group>"; };
+		B10000000000000000000A33 /* ScannerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScannerSheet.swift; sourceTree = "<group>"; };
+		B10000000000000000000A34 /* SignatureStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignatureStore.swift; sourceTree = "<group>"; };
+		B10000000000000000000A35 /* AnnotationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A36 /* BatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A37 /* BlockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A38 /* CommentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A39 /* Corpus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Corpus.swift; sourceTree = "<group>"; };
+		B10000000000000000000A3A /* CorpusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorpusTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A3B /* CrossPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrossPageTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A3C /* DecorationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecorationTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A3D /* DeletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A3E /* FilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A3F /* FlattenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlattenTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A40 /* FolderBatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderBatchTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A41 /* FontSubsetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FontSubsetTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A42 /* FontTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FontTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A43 /* FormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A44 /* FrameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A45 /* GenerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenerationTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A46 /* ImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A47 /* InsertionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsertionTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A48 /* LinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A49 /* MarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A4A /* OCRTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCRTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A4B /* PageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A4C /* PageUnderTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageUnderTest.swift; sourceTree = "<group>"; };
+		B10000000000000000000A4D /* ReflowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflowTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A4E /* ReplaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplaceTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A4F /* RewriteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RewriteTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A50 /* ScanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A51 /* SetterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetterTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A52 /* SignatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignatureTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A53 /* SpaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceTests.swift; sourceTree = "<group>"; };
+		B10000000000000000000A54 /* StructureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StructureTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -196,25 +403,25 @@
 		};
 		D10000000000000000000003 /* App */ = {
 			isa = PBXGroup;
-			children = (B10000000000000000000001 /* BetterTextEditApp.swift */, B10000000000000000000303 /* PDFCommands.swift */,);
+			children = (B10000000000000000000001 /* BetterTextEditApp.swift */, );
 			path = App;
 			sourceTree = "<group>";
 		};
 		D10000000000000000000004 /* Models */ = {
 			isa = PBXGroup;
-			children = (B100000000000000000000606 /* MarkdownSession.swift */, B10000000000000000000002 /* EditorDocument.swift */, B10000000000000000000003 /* AppModel.swift */, B10000000000000000000304 /* AppModel+PDF.swift */,);
+			children = (B10000000000000000000606 /* MarkdownSession.swift */, B10000000000000000000002 /* EditorDocument.swift */, B10000000000000000000003 /* AppModel.swift */, B10000000000000000000304 /* AppModel+PDF.swift */,);
 			path = Models;
 			sourceTree = "<group>";
 		};
 		D10000000000000000000005 /* Services */ = {
 			isa = PBXGroup;
-			children = (B100000000000000000000605 /* MarkdownRichText.swift */, B100000000000000000000604 /* MarkdownHTML.swift */, B100000000000000000000603 /* DraftStore.swift */, B100000000000000000000602 /* FileWatcher.swift */, B100000000000000000000601 /* TextEditing.swift */, B100000000000000000000600 /* MarkdownDocument.swift */, B10000000000000000000004 /* FileLanguage.swift */, B10000000000000000000101 /* LanguageDetector.swift */, B10000000000000000000005 /* SyntaxHighlighter.swift */, B1000000000000000000000D /* DocumentImporter.swift */, B1000000000000000000000E /* RichTextMarkdown.swift */, B100000000000000000000F1 /* RichTextDocument.swift */, B100000000000000000000F5 /* ZipArchive.swift */, B10000000000000000000400 /* ZipWriter.swift */, B10000000000000000000401 /* DocxWriter.swift */, B10000000000000000000402 /* DocxReader.swift */, B10000000000000000000405 /* WordObjects.swift */, B10000000000000000000407 /* WordTypesetter.swift */, B10000000000000000000403 /* TextFileFormat.swift */, B10000000000000000000404 /* SafeFileWriter.swift */, B100000000000000000000F6 /* DocxImages.swift */, B100000000000000000000F7 /* PDFImageExtractor.swift */, B100000000000000000000FA /* ImageDocument.swift */, B100000000000000000000FB /* SaveFormat.swift */, B100000000000000000000FC /* PDFExporter.swift */, B10000000000000000000102 /* SVGRasterizer.swift */, B10000000000000000000110 /* EditorTheme.swift */, B10000000000000000000111 /* BuiltInThemes.swift */, B10000000000000000000112 /* VSCodeThemeImporter.swift */, B10000000000000000000113 /* ThemeStore.swift */, B10000000000000000000115 /* FileTypePresets.swift */, B10000000000000000000117 /* UpdaterService.swift */, B10000000000000000000300 /* PDFEditing.swift */, B10000000000000000000301 /* TextRecognizer.swift */,);
+			children = (B10000000000000000000A34 /* SignatureStore.swift */, B10000000000000000000A31 /* ScanCleanup.swift */, B10000000000000000000A2F /* RecentDocuments.swift */, B10000000000000000000A2E /* PDFTextSetter.swift */, B10000000000000000000A2D /* PDFTextRewriter.swift */, B10000000000000000000A2C /* PDFTextRecognizer.swift */, B10000000000000000000A2B /* PDFTextModel.swift */, B10000000000000000000A2A /* PDFTextLines.swift */, B10000000000000000000A29 /* PDFTextBlocks.swift */, B10000000000000000000A28 /* PDFSyntax.swift */, B10000000000000000000A27 /* PDFStructuredText.swift */, B10000000000000000000A25 /* PDFSpaceAudit.swift */, B10000000000000000000A23 /* PDFSignature.swift */, B10000000000000000000A22 /* PDFScanAssembly.swift */, B10000000000000000000A21 /* PDFReplace.swift */, B10000000000000000000A20 /* PDFReflow.swift */, B10000000000000000000A1F /* PDFPageOperations.swift */, B10000000000000000000A1E /* PDFObjectWriter.swift */, B10000000000000000000A1D /* PDFOCRWriter.swift */, B10000000000000000000A1C /* PDFMetadata.swift */, B10000000000000000000A1B /* PDFMarkWriter.swift */, B10000000000000000000A1A /* PDFLinkWriter.swift */, B10000000000000000000A18 /* PDFImageWriter.swift */, B10000000000000000000A17 /* PDFGlyphList.swift */, B10000000000000000000A16 /* PDFFormWriter.swift */, B10000000000000000000A15 /* PDFFormReader.swift */, B10000000000000000000A13 /* PDFFonts.swift */, B10000000000000000000A12 /* PDFFontSubsetter.swift */, B10000000000000000000A11 /* PDFFontEmbedder.swift */, B10000000000000000000A10 /* PDFFlattener.swift */, B10000000000000000000A0F /* PDFFilters.swift */, B10000000000000000000A0E /* PDFFile.swift */, B10000000000000000000A0D /* PDFEditSession.swift */, B10000000000000000000A0C /* PDFDocumentWriter.swift */, B10000000000000000000A0B /* PDFDocumentRewriter.swift */, B10000000000000000000A0A /* PDFDecorationWriter.swift */, B10000000000000000000A08 /* PDFDecorationPresets.swift */, B10000000000000000000A07 /* PDFContentStream.swift */, B10000000000000000000A06 /* PDFContentAppender.swift */, B10000000000000000000A04 /* PDFComments.swift */, B10000000000000000000A02 /* PDFBatchRunner.swift */, B10000000000000000000A01 /* PDFBatchRasterizer.swift */, B10000000000000000000A00 /* PDFAnnotationWriter.swift */, B10000000000000000000605 /* MarkdownRichText.swift */, B10000000000000000000604 /* MarkdownHTML.swift */, B10000000000000000000603 /* DraftStore.swift */, B10000000000000000000602 /* FileWatcher.swift */, B10000000000000000000601 /* TextEditing.swift */, B10000000000000000000600 /* MarkdownDocument.swift */, B10000000000000000000004 /* FileLanguage.swift */, B10000000000000000000101 /* LanguageDetector.swift */, B10000000000000000000005 /* SyntaxHighlighter.swift */, B1000000000000000000000D /* DocumentImporter.swift */, B1000000000000000000000E /* RichTextMarkdown.swift */, B100000000000000000000F1 /* RichTextDocument.swift */, B100000000000000000000F5 /* ZipArchive.swift */, B10000000000000000000400 /* ZipWriter.swift */, B10000000000000000000401 /* DocxWriter.swift */, B10000000000000000000402 /* DocxReader.swift */, B10000000000000000000405 /* WordObjects.swift */, B10000000000000000000407 /* WordTypesetter.swift */, B10000000000000000000403 /* TextFileFormat.swift */, B10000000000000000000404 /* SafeFileWriter.swift */, B100000000000000000000F6 /* DocxImages.swift */, B100000000000000000000F7 /* PDFImageExtractor.swift */, B100000000000000000000FA /* ImageDocument.swift */, B100000000000000000000FB /* SaveFormat.swift */, B100000000000000000000FC /* PDFExporter.swift */, B10000000000000000000102 /* SVGRasterizer.swift */, B10000000000000000000110 /* EditorTheme.swift */, B10000000000000000000111 /* BuiltInThemes.swift */, B10000000000000000000112 /* VSCodeThemeImporter.swift */, B10000000000000000000113 /* ThemeStore.swift */, B10000000000000000000115 /* FileTypePresets.swift */, B10000000000000000000117 /* UpdaterService.swift */, B10000000000000000000301 /* TextRecognizer.swift */,);
 			path = Services;
 			sourceTree = "<group>";
 		};
 		D10000000000000000000006 /* Views */ = {
 			isa = PBXGroup;
-			children = (B10000000000000000000006 /* ContentView.swift */, B10000000000000000000007 /* AppChrome.swift */, B10000000000000000000008 /* EditorWorkspaceView.swift */, B10000000000000000000009 /* CodeEditor.swift */, B1000000000000000000000A /* MarkdownPreview.swift */, B100000000000000000000F2 /* RichTextEditor.swift */, B100000000000000000000F3 /* FormatBar.swift */, B100000000000000000000F4 /* PDFViewer.swift */, B100000000000000000000F8 /* HTMLPreview.swift */, B100000000000000000000F9 /* FileSidebar.swift */, B100000000000000000000FD /* ImageViewer.swift */, B10000000000000000000103 /* SVGPreview.swift */, B10000000000000000000104 /* SettingsView.swift */, B10000000000000000000114 /* ThemeSettings.swift */, B10000000000000000000116 /* PresetSettings.swift */, B10000000000000000000302 /* PDFSidebar.swift */,);
+			children = (B10000000000000000000A33 /* ScannerSheet.swift */, B10000000000000000000A32 /* ScanImport.swift */, B10000000000000000000A30 /* RecognitionBanner.swift */, B10000000000000000000A26 /* PDFSpaceSheet.swift */, B10000000000000000000A24 /* PDFSignatureSheet.swift */, B10000000000000000000A19 /* PDFInlineEditor.swift */, B10000000000000000000A14 /* PDFFormFilling.swift */, B10000000000000000000A09 /* PDFDecorationSheets.swift */, B10000000000000000000A05 /* PDFCommentsPanel.swift */, B10000000000000000000A03 /* PDFBatchSheet.swift */, B10000000000000000000006 /* ContentView.swift */, B10000000000000000000007 /* AppChrome.swift */, B10000000000000000000008 /* EditorWorkspaceView.swift */, B10000000000000000000009 /* CodeEditor.swift */, B1000000000000000000000A /* MarkdownPreview.swift */, B100000000000000000000F2 /* RichTextEditor.swift */, B100000000000000000000F3 /* FormatBar.swift */, B100000000000000000000F4 /* PDFViewer.swift */, B100000000000000000000F8 /* HTMLPreview.swift */, B100000000000000000000F9 /* FileSidebar.swift */, B100000000000000000000FD /* ImageViewer.swift */, B10000000000000000000103 /* SVGPreview.swift */, B10000000000000000000104 /* SettingsView.swift */, B10000000000000000000114 /* ThemeSettings.swift */, B10000000000000000000116 /* PresetSettings.swift */, );
 			path = Views;
 			sourceTree = "<group>";
 		};
@@ -232,7 +439,7 @@
 		};
 		D10000000000000000000009 /* betterTextEditTests */ = {
 			isa = PBXGroup;
-			children = (B100000000000000000000700 /* MarkdownTests.swift */, B100000000000000000000701 /* TextEditingTests.swift */, B100000000000000000000702 /* FileSafetyTests.swift */, );
+			children = (B10000000000000000000A54 /* StructureTests.swift */, B10000000000000000000A53 /* SpaceTests.swift */, B10000000000000000000A52 /* SignatureTests.swift */, B10000000000000000000A51 /* SetterTests.swift */, B10000000000000000000A50 /* ScanTests.swift */, B10000000000000000000A4F /* RewriteTests.swift */, B10000000000000000000A4E /* ReplaceTests.swift */, B10000000000000000000A4D /* ReflowTests.swift */, B10000000000000000000A4C /* PageUnderTest.swift */, B10000000000000000000A4B /* PageTests.swift */, B10000000000000000000A4A /* OCRTests.swift */, B10000000000000000000A49 /* MarkTests.swift */, B10000000000000000000A48 /* LinkTests.swift */, B10000000000000000000A47 /* InsertionTests.swift */, B10000000000000000000A46 /* ImageTests.swift */, B10000000000000000000A45 /* GenerationTests.swift */, B10000000000000000000A44 /* FrameTests.swift */, B10000000000000000000A43 /* FormTests.swift */, B10000000000000000000A42 /* FontTests.swift */, B10000000000000000000A41 /* FontSubsetTests.swift */, B10000000000000000000A40 /* FolderBatchTests.swift */, B10000000000000000000A3F /* FlattenTests.swift */, B10000000000000000000A3E /* FilterTests.swift */, B10000000000000000000A3D /* DeletionTests.swift */, B10000000000000000000A3C /* DecorationTests.swift */, B10000000000000000000A3B /* CrossPageTests.swift */, B10000000000000000000A3A /* CorpusTests.swift */, B10000000000000000000A39 /* Corpus.swift */, B10000000000000000000A38 /* CommentTests.swift */, B10000000000000000000A37 /* BlockTests.swift */, B10000000000000000000A36 /* BatchTests.swift */, B10000000000000000000A35 /* AnnotationTests.swift */, B10000000000000000000700 /* MarkdownTests.swift */, B10000000000000000000701 /* TextEditingTests.swift */, B10000000000000000000702 /* FileSafetyTests.swift */, );
 			path = betterTextEditTests;
 			sourceTree = "<group>";
 		};
@@ -310,13 +517,66 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A100000000000000000000606 /* MarkdownSession.swift in Sources */,
-				A100000000000000000000605 /* MarkdownRichText.swift in Sources */,
-				A100000000000000000000604 /* MarkdownHTML.swift in Sources */,
-				A100000000000000000000603 /* DraftStore.swift in Sources */,
-				A100000000000000000000602 /* FileWatcher.swift in Sources */,
-				A100000000000000000000601 /* TextEditing.swift in Sources */,
-				A100000000000000000000600 /* MarkdownDocument.swift in Sources */,
+				A10000000000000000000A34 /* SignatureStore.swift in Sources */,
+				A10000000000000000000A33 /* ScannerSheet.swift in Sources */,
+				A10000000000000000000A32 /* ScanImport.swift in Sources */,
+				A10000000000000000000A31 /* ScanCleanup.swift in Sources */,
+				A10000000000000000000A30 /* RecognitionBanner.swift in Sources */,
+				A10000000000000000000A2F /* RecentDocuments.swift in Sources */,
+				A10000000000000000000A2E /* PDFTextSetter.swift in Sources */,
+				A10000000000000000000A2D /* PDFTextRewriter.swift in Sources */,
+				A10000000000000000000A2C /* PDFTextRecognizer.swift in Sources */,
+				A10000000000000000000A2B /* PDFTextModel.swift in Sources */,
+				A10000000000000000000A2A /* PDFTextLines.swift in Sources */,
+				A10000000000000000000A29 /* PDFTextBlocks.swift in Sources */,
+				A10000000000000000000A28 /* PDFSyntax.swift in Sources */,
+				A10000000000000000000A27 /* PDFStructuredText.swift in Sources */,
+				A10000000000000000000A26 /* PDFSpaceSheet.swift in Sources */,
+				A10000000000000000000A25 /* PDFSpaceAudit.swift in Sources */,
+				A10000000000000000000A24 /* PDFSignatureSheet.swift in Sources */,
+				A10000000000000000000A23 /* PDFSignature.swift in Sources */,
+				A10000000000000000000A22 /* PDFScanAssembly.swift in Sources */,
+				A10000000000000000000A21 /* PDFReplace.swift in Sources */,
+				A10000000000000000000A20 /* PDFReflow.swift in Sources */,
+				A10000000000000000000A1F /* PDFPageOperations.swift in Sources */,
+				A10000000000000000000A1E /* PDFObjectWriter.swift in Sources */,
+				A10000000000000000000A1D /* PDFOCRWriter.swift in Sources */,
+				A10000000000000000000A1C /* PDFMetadata.swift in Sources */,
+				A10000000000000000000A1B /* PDFMarkWriter.swift in Sources */,
+				A10000000000000000000A1A /* PDFLinkWriter.swift in Sources */,
+				A10000000000000000000A19 /* PDFInlineEditor.swift in Sources */,
+				A10000000000000000000A18 /* PDFImageWriter.swift in Sources */,
+				A10000000000000000000A17 /* PDFGlyphList.swift in Sources */,
+				A10000000000000000000A16 /* PDFFormWriter.swift in Sources */,
+				A10000000000000000000A15 /* PDFFormReader.swift in Sources */,
+				A10000000000000000000A14 /* PDFFormFilling.swift in Sources */,
+				A10000000000000000000A13 /* PDFFonts.swift in Sources */,
+				A10000000000000000000A12 /* PDFFontSubsetter.swift in Sources */,
+				A10000000000000000000A11 /* PDFFontEmbedder.swift in Sources */,
+				A10000000000000000000A10 /* PDFFlattener.swift in Sources */,
+				A10000000000000000000A0F /* PDFFilters.swift in Sources */,
+				A10000000000000000000A0E /* PDFFile.swift in Sources */,
+				A10000000000000000000A0D /* PDFEditSession.swift in Sources */,
+				A10000000000000000000A0C /* PDFDocumentWriter.swift in Sources */,
+				A10000000000000000000A0B /* PDFDocumentRewriter.swift in Sources */,
+				A10000000000000000000A0A /* PDFDecorationWriter.swift in Sources */,
+				A10000000000000000000A09 /* PDFDecorationSheets.swift in Sources */,
+				A10000000000000000000A08 /* PDFDecorationPresets.swift in Sources */,
+				A10000000000000000000A07 /* PDFContentStream.swift in Sources */,
+				A10000000000000000000A06 /* PDFContentAppender.swift in Sources */,
+				A10000000000000000000A05 /* PDFCommentsPanel.swift in Sources */,
+				A10000000000000000000A04 /* PDFComments.swift in Sources */,
+				A10000000000000000000A03 /* PDFBatchSheet.swift in Sources */,
+				A10000000000000000000A02 /* PDFBatchRunner.swift in Sources */,
+				A10000000000000000000A01 /* PDFBatchRasterizer.swift in Sources */,
+				A10000000000000000000A00 /* PDFAnnotationWriter.swift in Sources */,
+				A10000000000000000000606 /* MarkdownSession.swift in Sources */,
+				A10000000000000000000605 /* MarkdownRichText.swift in Sources */,
+				A10000000000000000000604 /* MarkdownHTML.swift in Sources */,
+				A10000000000000000000603 /* DraftStore.swift in Sources */,
+				A10000000000000000000602 /* FileWatcher.swift in Sources */,
+				A10000000000000000000601 /* TextEditing.swift in Sources */,
+				A10000000000000000000600 /* MarkdownDocument.swift in Sources */,
 				A10000000000000000000001 /* BetterTextEditApp.swift in Sources */,
 				A10000000000000000000002 /* EditorDocument.swift in Sources */,
 				A10000000000000000000003 /* AppModel.swift in Sources */,
@@ -341,10 +601,7 @@
 				A10000000000000000000407 /* WordTypesetter.swift in Sources */,
 				A10000000000000000000403 /* TextFileFormat.swift in Sources */,
 				A10000000000000000000404 /* SafeFileWriter.swift in Sources */,
-				A10000000000000000000300 /* PDFEditing.swift in Sources */,
 				A10000000000000000000301 /* TextRecognizer.swift in Sources */,
-				A10000000000000000000302 /* PDFSidebar.swift in Sources */,
-				A10000000000000000000303 /* PDFCommands.swift in Sources */,
 				A10000000000000000000304 /* AppModel+PDF.swift in Sources */,
 				A100000000000000000000F6 /* DocxImages.swift in Sources */,
 				A100000000000000000000F7 /* PDFImageExtractor.swift in Sources */,
@@ -373,26 +630,101 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000A7F /* SignatureStore.swift in Sources */,
+				A10000000000000000000A7E /* ScanCleanup.swift in Sources */,
+				A10000000000000000000A7D /* PDFTextSetter.swift in Sources */,
+				A10000000000000000000A7C /* PDFTextRewriter.swift in Sources */,
+				A10000000000000000000A7B /* PDFTextRecognizer.swift in Sources */,
+				A10000000000000000000A7A /* PDFTextModel.swift in Sources */,
+				A10000000000000000000A79 /* PDFTextLines.swift in Sources */,
+				A10000000000000000000A78 /* PDFTextBlocks.swift in Sources */,
+				A10000000000000000000A77 /* PDFSyntax.swift in Sources */,
+				A10000000000000000000A76 /* PDFStructuredText.swift in Sources */,
+				A10000000000000000000A75 /* PDFSpaceAudit.swift in Sources */,
+				A10000000000000000000A74 /* PDFSignature.swift in Sources */,
+				A10000000000000000000A73 /* PDFScanAssembly.swift in Sources */,
+				A10000000000000000000A72 /* PDFReplace.swift in Sources */,
+				A10000000000000000000A71 /* PDFReflow.swift in Sources */,
+				A10000000000000000000A70 /* PDFPageOperations.swift in Sources */,
+				A10000000000000000000A6F /* PDFObjectWriter.swift in Sources */,
+				A10000000000000000000A6E /* PDFOCRWriter.swift in Sources */,
+				A10000000000000000000A6D /* PDFMetadata.swift in Sources */,
+				A10000000000000000000A6C /* PDFMarkWriter.swift in Sources */,
+				A10000000000000000000A6B /* PDFLinkWriter.swift in Sources */,
+				A10000000000000000000A6A /* PDFImageWriter.swift in Sources */,
+				A10000000000000000000A69 /* PDFImageExtractor.swift in Sources */,
+				A10000000000000000000A68 /* PDFGlyphList.swift in Sources */,
+				A10000000000000000000A67 /* PDFFormWriter.swift in Sources */,
+				A10000000000000000000A66 /* PDFFormReader.swift in Sources */,
+				A10000000000000000000A65 /* PDFFonts.swift in Sources */,
+				A10000000000000000000A64 /* PDFFontSubsetter.swift in Sources */,
+				A10000000000000000000A63 /* PDFFontEmbedder.swift in Sources */,
+				A10000000000000000000A62 /* PDFFlattener.swift in Sources */,
+				A10000000000000000000A61 /* PDFFilters.swift in Sources */,
+				A10000000000000000000A60 /* PDFFile.swift in Sources */,
+				A10000000000000000000A5F /* PDFEditSession.swift in Sources */,
+				A10000000000000000000A5E /* PDFDocumentWriter.swift in Sources */,
+				A10000000000000000000A5D /* PDFDocumentRewriter.swift in Sources */,
+				A10000000000000000000A5C /* PDFDecorationWriter.swift in Sources */,
+				A10000000000000000000A5B /* PDFDecorationPresets.swift in Sources */,
+				A10000000000000000000A5A /* PDFContentStream.swift in Sources */,
+				A10000000000000000000A59 /* PDFContentAppender.swift in Sources */,
+				A10000000000000000000A58 /* PDFComments.swift in Sources */,
+				A10000000000000000000A57 /* PDFBatchRunner.swift in Sources */,
+				A10000000000000000000A56 /* PDFBatchRasterizer.swift in Sources */,
+				A10000000000000000000A55 /* PDFAnnotationWriter.swift in Sources */,
+				A10000000000000000000A54 /* StructureTests.swift in Sources */,
+				A10000000000000000000A53 /* SpaceTests.swift in Sources */,
+				A10000000000000000000A52 /* SignatureTests.swift in Sources */,
+				A10000000000000000000A51 /* SetterTests.swift in Sources */,
+				A10000000000000000000A50 /* ScanTests.swift in Sources */,
+				A10000000000000000000A4F /* RewriteTests.swift in Sources */,
+				A10000000000000000000A4E /* ReplaceTests.swift in Sources */,
+				A10000000000000000000A4D /* ReflowTests.swift in Sources */,
+				A10000000000000000000A4C /* PageUnderTest.swift in Sources */,
+				A10000000000000000000A4B /* PageTests.swift in Sources */,
+				A10000000000000000000A4A /* OCRTests.swift in Sources */,
+				A10000000000000000000A49 /* MarkTests.swift in Sources */,
+				A10000000000000000000A48 /* LinkTests.swift in Sources */,
+				A10000000000000000000A47 /* InsertionTests.swift in Sources */,
+				A10000000000000000000A46 /* ImageTests.swift in Sources */,
+				A10000000000000000000A45 /* GenerationTests.swift in Sources */,
+				A10000000000000000000A44 /* FrameTests.swift in Sources */,
+				A10000000000000000000A43 /* FormTests.swift in Sources */,
+				A10000000000000000000A42 /* FontTests.swift in Sources */,
+				A10000000000000000000A41 /* FontSubsetTests.swift in Sources */,
+				A10000000000000000000A40 /* FolderBatchTests.swift in Sources */,
+				A10000000000000000000A3F /* FlattenTests.swift in Sources */,
+				A10000000000000000000A3E /* FilterTests.swift in Sources */,
+				A10000000000000000000A3D /* DeletionTests.swift in Sources */,
+				A10000000000000000000A3C /* DecorationTests.swift in Sources */,
+				A10000000000000000000A3B /* CrossPageTests.swift in Sources */,
+				A10000000000000000000A3A /* CorpusTests.swift in Sources */,
+				A10000000000000000000A39 /* Corpus.swift in Sources */,
+				A10000000000000000000A38 /* CommentTests.swift in Sources */,
+				A10000000000000000000A37 /* BlockTests.swift in Sources */,
+				A10000000000000000000A36 /* BatchTests.swift in Sources */,
+				A10000000000000000000A35 /* AnnotationTests.swift in Sources */,
 				A100000000000000000008F0 /* PDFExporter.swift in Sources */,
-				A100000000000000000000700 /* MarkdownTests.swift in Sources */,
-				A100000000000000000000701 /* TextEditingTests.swift in Sources */,
-				A100000000000000000000702 /* FileSafetyTests.swift in Sources */,
-				A100000000000000000000800 /* MarkdownDocument.swift in Sources */,
-				A100000000000000000000801 /* TextEditing.swift in Sources */,
-				A100000000000000000000802 /* FileWatcher.swift in Sources */,
-				A100000000000000000000803 /* DraftStore.swift in Sources */,
-				A100000000000000000000804 /* MarkdownHTML.swift in Sources */,
-				A100000000000000000000805 /* MarkdownRichText.swift in Sources */,
-				A100000000000000000000806 /* RichTextMarkdown.swift in Sources */,
-				A100000000000000000000807 /* DocxReader.swift in Sources */,
-				A100000000000000000000808 /* DocxWriter.swift in Sources */,
-				A100000000000000000000809 /* WordObjects.swift in Sources */,
-				A10000000000000000000080A /* WordTypesetter.swift in Sources */,
-				A10000000000000000000080B /* ZipWriter.swift in Sources */,
-				A10000000000000000000080C /* ZipArchive.swift in Sources */,
-				A10000000000000000000080D /* RichTextDocument.swift in Sources */,
-				A10000000000000000000080E /* SafeFileWriter.swift in Sources */,
-				A10000000000000000000080F /* TextFileFormat.swift in Sources */,
+				A10000000000000000000700 /* MarkdownTests.swift in Sources */,
+				A10000000000000000000701 /* TextEditingTests.swift in Sources */,
+				A10000000000000000000702 /* FileSafetyTests.swift in Sources */,
+				A10000000000000000000800 /* MarkdownDocument.swift in Sources */,
+				A10000000000000000000801 /* TextEditing.swift in Sources */,
+				A10000000000000000000802 /* FileWatcher.swift in Sources */,
+				A10000000000000000000803 /* DraftStore.swift in Sources */,
+				A10000000000000000000804 /* MarkdownHTML.swift in Sources */,
+				A10000000000000000000805 /* MarkdownRichText.swift in Sources */,
+				A10000000000000000000806 /* RichTextMarkdown.swift in Sources */,
+				A10000000000000000000807 /* DocxReader.swift in Sources */,
+				A10000000000000000000808 /* DocxWriter.swift in Sources */,
+				A10000000000000000000809 /* WordObjects.swift in Sources */,
+				A1000000000000000000080A /* WordTypesetter.swift in Sources */,
+				A1000000000000000000080B /* ZipWriter.swift in Sources */,
+				A1000000000000000000080C /* ZipArchive.swift in Sources */,
+				A1000000000000000000080D /* RichTextDocument.swift in Sources */,
+				A1000000000000000000080E /* SafeFileWriter.swift in Sources */,
+				A1000000000000000000080F /* TextFileFormat.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

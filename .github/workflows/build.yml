@@ -61,14 +61,23 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify --renderer github-actions
 
+      - name: Check the tests still cover the whole engine
+        run: |
+          # The tests do not import the app — a hostless bundle needs no
+          # signing and launches nothing — so the engine's sources are compiled
+          # into their target as well. A new file added to one and not the
+          # other leaves the suite passing over a smaller engine than the one
+          # that ships, and nothing about that announces itself.
+          python3 Tools/check_test_sources.py
+
       - name: Test
         run: |
-          # The tests compile the sources they cover rather than loading the
-          # app, so nothing here needs signing or opens a window.
+          # Release rather than Debug, because that is what is shipped and the
+          # engine is full of arithmetic the optimiser is entitled to reassociate.
           xcodebuild test \
             -project betterTextEdit.xcodeproj \
             -scheme betterTextEdit \
-            -configuration Debug \
+            -configuration Release \
             -destination 'platform=macOS' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
