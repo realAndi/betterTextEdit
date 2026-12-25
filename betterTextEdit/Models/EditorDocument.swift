@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import PDFKit
 
@@ -79,6 +80,11 @@ final class EditorDocument: ObservableObject, Identifiable {
     }
 
     private(set) var pdf: PDFDocument?
+
+    /// Editing state for a PDF: the file's bytes, the runs on the page, and
+    /// the undo stack. Nil for everything that isn't a PDF.
+    private(set) var pdfSession: PDFEditSession?
+    private var pdfObserver: AnyCancellable?
     private(set) var image: ImageDocument?
     private(set) var pageLayout = PageLayout()
     private(set) var documentAttributes: [NSAttributedString.DocumentAttributeKey: Any] = [:]
@@ -131,6 +137,21 @@ final class EditorDocument: ObservableObject, Identifiable {
         document.pageLayout = layout
         document.storage.setAttributedString(attributed)
         document.richIsEdited = true
+        return document
+    }
+
+    /// Creates a PDF that has never been on disk — a document assembled out of
+    /// scans rather than opened.
+    ///
+    /// It has no `url`, so Save asks where to put it like any other untitled
+    /// document, and it counts as modified from the moment it exists: nothing
+    /// has been *edited*, but closing the tab would throw away the only copy of
+    /// what was scanned.
+    static func pdf(_ data: Data, name: String) -> EditorDocument? {
+        guard let pdf = PDFDocument(data: data) else { return nil }
+        let document = EditorDocument(untitledName: name)
+        document.load(pdf, data: data, from: nil)
+        document.isUnsaved = true
         return document
     }
 
@@ -215,11 +236,35 @@ final class EditorDocument: ObservableObject, Identifiable {
         objectWillChange.send()
     }
 
+    /// True for a document whose contents exist only here — a PDF made out of
+    /// scans, which has never been written anywhere.
+    ///
+    /// Not the same as having no `url`, which a PDF also has when it is one
+    /// this engine refuses to write into. One of those is read-only and this
+    /// one is merely unsaved, and the status bar has to be able to tell them
+    /// apart.
+    private(set) var isUnsaved = false
+
     var isModified: Bool {
         switch kind {
         case .plain: text != persistedText
         case .rich: richIsEdited
-        case .pdf, .image: false
+        case .pdf: isUnsaved || (pdfSession?.hasChanges ?? false)
+        case .image: false
+        }
+    }
+
+    /// Whether Save has anything it can write. A document still being read, or
+    /// one that failed to open, is a placeholder standing in for the file on
+    /// disk — writing its empty text back would wipe out the real thing.
+    var canBeSaved: Bool {
+        guard !isLoading, errorMessage == nil else { return false }
+        return switch kind {
+        case .plain, .rich: true
+        // A PDF whose edits can't be written back is open to read, not to
+        // save — see `PDFEditSession.blockedReason`.
+        case .pdf: pdfSession?.canEdit == true
+        case .image: false
         }
     }
 
@@ -307,11 +352,8 @@ final class EditorDocument: ObservableObject, Identifiable {
             // too — saving over it would delete pictures we never even saw.
             url = RichTextWriter.canWrite(source) && !hasUnreadableImages ? source : nil
 
-        case let .pdf(document):
-            kind = .pdf
-            languageOverride = .pdf
-            pdf = document
-            url = nil
+        case let .pdf(document, data):
+            load(document, data: data, from: source)
 
         case let .image(document):
             kind = .image
@@ -321,6 +363,30 @@ final class EditorDocument: ObservableObject, Identifiable {
         }
 
         objectWillChange.send()
+    }
+
+    /// Takes on a PDF, whether it was read from a file or made here.
+    ///
+    /// `source` is where Save writes back to, and is nil for a document that
+    /// has never been anywhere.
+    private func load(_ pdf: PDFDocument, data: Data, from source: URL?) {
+        kind = .pdf
+        languageOverride = .pdf
+        self.pdf = pdf
+        let session = PDFEditSession(data: data, document: pdf)
+        pdfSession = session
+        // Whether Save can write back where it came from is the same
+        // question as whether the file can be edited at all: a damaged or
+        // encrypted PDF is shown, never written over.
+        url = session?.canEdit == true ? source : nil
+        // The session owns the document once editing starts, and the tab's
+        // modified dot has to follow it.
+        pdfObserver = session?.objectWillChange.sink { [weak self] in
+            Task { @MainActor in
+                self?.pdf = self?.pdfSession?.document
+                self?.objectWillChange.send()
+            }
+        }
     }
 
     // MARK: - Editing
@@ -335,6 +401,7 @@ final class EditorDocument: ObservableObject, Identifiable {
         sourceURL = sourceURL ?? url
         persistedText = text
         richIsEdited = false
+        isUnsaved = false
         if kind == .plain {
             // Once the text has a real home, the file on disk defines the language.
             languageOverride = nil

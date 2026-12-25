@@ -22,6 +22,7 @@ struct FormatBar: View {
             ColorPicker("Text Colour", selection: colorBinding, supportsOpacity: false)
                 .labelsHidden()
                 .help("Text colour")
+                .accessibilityLabel("Text colour")
 
             separator
             alignmentPicker
@@ -59,6 +60,7 @@ struct FormatBar: View {
         .labelsHidden()
         .frame(width: 170)
         .help("Typeface")
+        .accessibilityLabel("Typeface")
     }
 
     private var sizeControl: some View {
@@ -73,6 +75,10 @@ struct FormatBar: View {
                     .frame(minWidth: 22)
             }
             .frame(width: 58)
+            // The label is a bare number, which is no name at all: without
+            // this the menu is read out as "24, pop up button".
+            .accessibilityLabel("Font size")
+            .accessibilityValue("\(Int(controller.fontSize.rounded())) points")
 
             Stepper("Size") {
                 controller.nudgeSize(by: 1)
@@ -80,6 +86,8 @@ struct FormatBar: View {
                 controller.nudgeSize(by: -1)
             }
             .labelsHidden()
+            .accessibilityLabel("Font size")
+            .accessibilityValue("\(Int(controller.fontSize.rounded())) points")
         }
         .help("Font size")
     }
@@ -118,6 +126,7 @@ struct FormatBar: View {
         .labelsHidden()
         .fixedSize()
         .help("Alignment")
+        .accessibilityLabel("Alignment")
     }
 
     // MARK: - Bindings

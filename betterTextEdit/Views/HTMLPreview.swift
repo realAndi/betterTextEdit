@@ -29,6 +29,7 @@ struct HTMLPreview: NSViewRepresentable {
         handler.html = html
         handler.directory = directory
         handler.documentName = documentName
+        context.coordinator.allowsJavaScript = allowsJavaScript
 
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(handler, forURLScheme: PreviewSchemeHandler.scheme)
@@ -46,16 +47,30 @@ struct HTMLPreview: NSViewRepresentable {
         return webView
     }
 
+    /// Nothing here reloads unless something the page is actually made of has
+    /// changed. SwiftUI re-runs this for any reason at all — a theme change, a
+    /// window resize, the split divider moving — and a preview that reloaded
+    /// each time would flash the page and lose the scroll position for nothing.
     func updateNSView(_: WKWebView, context: Context) {
         let coordinator = context.coordinator
         let handler = coordinator.handler
 
+        let changed = handler.html != html
+            || handler.directory != directory
+            || handler.documentName != documentName
+            || coordinator.allowsJavaScript != allowsJavaScript
+
+        guard changed else { return }
+
+        handler.html = html
         handler.directory = directory
         handler.documentName = documentName
+        // The switch is read when a page loads, so turning it over has to be
+        // followed by a load — otherwise it appeared to do nothing until the
+        // next keystroke happened to reload the preview anyway.
+        coordinator.allowsJavaScript = allowsJavaScript
         coordinator.webView?.configuration.defaultWebpagePreferences.allowsContentJavaScript = allowsJavaScript
 
-        guard handler.html != html else { return }
-        handler.html = html
         // Reloading on every keystroke would flicker; settle first.
         coordinator.scheduleReload()
     }
@@ -69,6 +84,9 @@ struct HTMLPreview: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         let handler = PreviewSchemeHandler()
         weak var webView: WKWebView?
+        /// What the page was last loaded with, so a change to the setting can
+        /// be told from a re-render that changed nothing.
+        var allowsJavaScript = true
 
         private var reload: DispatchWorkItem?
         private var restoreScrollTo: Double = 0

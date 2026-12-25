@@ -1,13 +1,16 @@
 import SwiftUI
 
+/// The rendered view of the Markdown being edited.
+///
+/// The parse is held in state and redone only when the text actually changes,
+/// off the main actor. Reading it out of a computed property instead meant the
+/// whole document was re-parsed inside `body` — on the main thread, on every
+/// keystroke, for the split view that Markdown files open in by default.
 struct MarkdownPreview: View {
     let markdown: String
     @ObservedObject private var themes = ThemeStore.shared
     @AppStorage(SettingsKey.windowSurface) private var surfaceRaw = WindowSurface.glass.rawValue
-
-    private var blocks: [MarkdownBlock] {
-        MarkdownParser.parse(markdown)
-    }
+    @State private var blocks: [MarkdownBlock] = []
 
     var body: some View {
         ScrollView {
@@ -20,6 +23,23 @@ struct MarkdownPreview: View {
             .padding(.horizontal, 44)
             .padding(.vertical, 34)
             .frame(maxWidth: .infinity, alignment: .top)
+        }
+        // Keyed on the source, so a re-render that changes anything else — the
+        // theme, the window surface, the split divider — costs nothing.
+        .task(id: markdown) {
+            let source = markdown
+            // Straight through the first time, so the preview isn't blank while
+            // it waits; after that, settle before re-parsing, which coalesces a
+            // burst of typing into one pass.
+            if !blocks.isEmpty {
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+            }
+            let parsed = await Task.detached(priority: .userInitiated) {
+                MarkdownParser.parse(source)
+            }.value
+            guard !Task.isCancelled else { return }
+            blocks = parsed
         }
         // The preview follows the source pane exactly, so a split view reads as
         // one document rather than two panes from different apps: the theme's
@@ -158,8 +178,8 @@ private struct MarkdownBlockView: View {
     }
 }
 
-private struct MarkdownBlock: Identifiable {
-    enum Kind {
+private struct MarkdownBlock: Identifiable, Sendable {
+    enum Kind: Sendable {
         case heading(level: Int, text: String)
         case paragraph(String)
         case quote(String)
@@ -169,7 +189,13 @@ private struct MarkdownBlock: Identifiable {
         case table(headers: [String], rows: [[String]])
     }
 
-    let id = UUID()
+    /// Where the block sits in the document, assigned once the parse is done.
+    ///
+    /// A fresh `UUID` per block would give every block a new identity on every
+    /// parse, so `ForEach` would tear down and rebuild the whole preview each
+    /// time the text changed. Keyed on position, only the blocks that actually
+    /// moved or changed are rebuilt.
+    var id = 0
     let kind: Kind
 }
 
@@ -264,6 +290,9 @@ private enum MarkdownParser {
 
         if result.isEmpty {
             result.append(MarkdownBlock(kind: .paragraph("Nothing to preview yet.")))
+        }
+        for index in result.indices {
+            result[index].id = index
         }
         return result
     }

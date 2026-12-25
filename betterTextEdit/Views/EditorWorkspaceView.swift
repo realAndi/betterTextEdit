@@ -17,7 +17,12 @@ struct EditorWorkspaceView: View {
                 DocumentEditor(document: document, translucent: translucent)
                     .id(document.id)
             } else {
+                // `ContentUnavailableView` reports its ideal size rather than
+                // taking the proposal, so a placeholder that isn't told to fill
+                // collapses the whole column — tab strip and status bar with
+                // it — into a band in the middle of the window.
                 ContentUnavailableView("No File Selected", systemImage: "doc.text")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,6 +124,9 @@ private struct TabStrip: View {
                 .buttonBorderShape(.circle)
                 .controlSize(.small)
                 .help("New tab")
+                // `.help` is a hint, not a name: without this the button is
+                // read out as an unnamed "button".
+                .accessibilityLabel("New tab")
             }
             .padding(.horizontal, 4)
         }
@@ -196,6 +204,9 @@ private struct TabItem: View {
 
             Text(document.displayName)
                 .lineLimit(1)
+                // Middle rather than tail: what tells two files apart is
+                // usually the end of the name, not the beginning.
+                .truncationMode(.middle)
 
             // The macOS convention: a dot means unsaved changes, and pointing at
             // it turns it into the close button.
@@ -204,6 +215,7 @@ private struct TabItem: View {
                     .font(.system(size: 6))
                     .foregroundStyle(.secondary)
                     .frame(width: 14, height: 14)
+                    .accessibilityHidden(true)
             } else {
                 Button(action: close) {
                     Image(systemName: "xmark")
@@ -213,23 +225,35 @@ private struct TabItem: View {
                 }
                 .buttonStyle(.plain)
                 .help("Close")
+                .accessibilityLabel("Close \(document.displayName)")
             }
         }
         .font(.callout)
         .foregroundStyle(selected ? .primary : .secondary)
         .padding(.leading, 10)
         .padding(.trailing, 6)
+        // One long filename used to take the whole strip and push every other
+        // tab out of the scroll view. A floor as well as a ceiling, so a tab
+        // called "a.txt" is still a reasonable target.
+        .frame(minWidth: 90, maxWidth: Self.maximumWidth)
         .frame(height: 26)
         .modifier(TabBackground(selected: selected, hovering: hovering, id: document.id, namespace: namespace))
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(document.displayName)
+        .accessibilityValue(document.isModified ? "Edited" : "")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         // Middle-click closes the tab, as it does in every browser. The
         // overlay hears only the middle button — see `MiddleClickCatcher` —
         // so the tap gesture above and the close button beside it are
         // unaffected.
         .overlay { MiddleClickCatcher(action: close) }
         .onHover { hovering = $0 }
-        .help(document.pathLabel)
+        // The whole path, name included: the label above is capped and
+        // truncated, so the tooltip is where the full name has to be.
+        .help(tooltip)
+        .accessibilityAction(named: "Select") { select() }
         // Reordering is a plain `DragGesture`, not `onDrag`.
         //
         // `onDrag` hands the tab to the system's drag-and-drop machinery, and on
@@ -244,6 +268,9 @@ private struct TabItem: View {
         // began on.
         .zIndex(dragging == document.id ? 1 : 0)
         .scaleEffect(dragging == document.id ? 1.05 : 1)
+        // Lifted off the strip while it's in flight, so it reads as picked up
+        // rather than merely slightly larger.
+        .shadow(color: .black.opacity(dragging == document.id ? 0.2 : 0), radius: 5, y: 2)
         .animation(.smooth(duration: 0.15), value: dragging)
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(TabStrip.space))
@@ -263,19 +290,49 @@ private struct TabItem: View {
         )
     }
 
-    /// Hands the dragged tab over to whichever one the pointer is inside.
+    /// The full path, for the tooltip — or a plain statement of the case for a
+    /// document that has never been written anywhere.
+    private var tooltip: String {
+        (document.url ?? document.sourceURL)?.path(percentEncoded: false)
+            ?? "\(document.displayName) — not saved yet"
+    }
+
+    /// About as wide as Safari lets a tab get. Past this a single long
+    /// filename takes the whole strip and scrolls every other tab out of view.
+    private static let maximumWidth: CGFloat = 220
+
+    /// Hands the dragged tab over to whichever one the pointer is inside — or,
+    /// when it is inside none of them, to the one it has run past.
+    ///
+    /// The gaps between tabs and the empty stretch after the last one belong to
+    /// nobody, and a drag that wandered into them used to stop reordering until
+    /// it found its way back inside a tab. Falling back to the nearest edge
+    /// only when nothing contains the pointer keeps the settled behaviour
+    /// exactly as it was — a tab the pointer is inside always wins — while
+    /// closing the dead zones either side.
     ///
     /// Compared on x alone, so wandering above or below the strip mid-drag
-    /// doesn't stop the reorder tracking.
+    /// doesn't stop the reorder tracking either.
     ///
     /// This runs on every movement, but it can't thrash: once a move lands, the
     /// dragged tab is itself the one under the pointer, so the next call finds
     /// its own id and does nothing until a real boundary is crossed.
     private func reorder(towards x: CGFloat) {
-        guard let target = frames.first(where: { $0.value.minX <= x && x <= $0.value.maxX })?.key,
-              target != document.id
-        else { return }
+        let inside = frames.first { $0.value.minX <= x && x <= $0.value.maxX }?.key
+        guard let target = inside ?? outermost(towards: x), target != document.id else { return }
         reorder(document.id, target)
+    }
+
+    /// The tab the pointer has run off the end of, if it has run off an end.
+    /// A gap between two tabs is left alone: the next movement of a few points
+    /// lands inside one of them.
+    private func outermost(towards x: CGFloat) -> EditorDocument.ID? {
+        guard let leading = frames.min(by: { $0.value.minX < $1.value.minX }),
+              let trailing = frames.max(by: { $0.value.maxX < $1.value.maxX })
+        else { return nil }
+        if x < leading.value.minX { return leading.key }
+        if x > trailing.value.maxX { return trailing.key }
+        return nil
     }
 }
 
@@ -305,6 +362,7 @@ private struct SettingsTabItem: View {
             }
             .buttonStyle(.plain)
             .help("Close")
+            .accessibilityLabel("Close Settings")
         }
         .font(.callout)
         .foregroundStyle(selected ? .primary : .secondary)
@@ -321,6 +379,10 @@ private struct SettingsTabItem: View {
         )
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Settings")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityAction(named: "Select") { select() }
         // Closes on a middle-click like a document tab does, so the strip
         // behaves the same way end to end.
         .overlay { MiddleClickCatcher(action: close) }
@@ -386,7 +448,14 @@ private struct DocumentEditor: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                // The fill lives here rather than on each branch below, so
+                // every one of them inherits it — including the two empty
+                // placeholders, which used to shrink to their ideal size and
+                // drag the status bar up into the middle of the window with
+                // them. The loading and error branches above say the same
+                // thing for themselves.
                 editorContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             statusBar
@@ -403,8 +472,8 @@ private struct DocumentEditor: View {
             }
 
         case .pdf:
-            if let pdf = document.pdf {
-                PDFViewer(document: pdf, zoom: $pdfZoom)
+            if let session = document.pdfSession {
+                PDFViewer(session: session, zoom: $pdfZoom)
             } else {
                 ContentUnavailableView("Empty PDF", systemImage: "doc")
             }
@@ -510,7 +579,12 @@ private struct DocumentEditor: View {
                 Text(image.summary)
             } else if document.needsSaveAs, document.kind != .plain {
                 Text("·")
-                Text(document.kind == .pdf ? "Read only" : "Saves as a Word copy")
+                // A PDF with nowhere to save back to is either one this
+                // engine won't write into or one that has never been on disk,
+                // and "Read only" is only true of the first.
+                Text(document.kind == .pdf
+                    ? (document.isUnsaved ? "Not saved yet" : "Read only")
+                    : "Saves as a Word copy")
             }
 
             Spacer()

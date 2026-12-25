@@ -9,6 +9,12 @@ import SwiftUI
 /// happens to be behind the window.
 struct SVGPreview: View {
     let svg: String
+    /// The decoded drawing, kept rather than remade.
+    ///
+    /// Reading it out of a computed property meant re-parsing the whole SVG
+    /// inside `body`, so every keystroke in the split view paid for a full
+    /// decode — and so did every unrelated re-render.
+    @State private var rendered: NSImage?
 
     var body: some View {
         ZStack {
@@ -28,11 +34,25 @@ struct SVGPreview: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Only when the markup itself changes. The first pass runs straight
+        // away so the preview isn't empty while it waits; after that a short
+        // settle turns a burst of typing into one decode.
+        //
+        // On the main actor deliberately: `NSImage` isn't `Sendable`, and
+        // handing a half-decoded AppKit image across an actor boundary to save
+        // a few milliseconds is a poor trade.
+        .task(id: svg) {
+            if rendered != nil {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+            }
+            rendered = Self.decode(svg)
+        }
     }
 
     /// The parsed image, or `nil` while the markup is incomplete or invalid —
     /// which is the normal state halfway through an edit.
-    private var rendered: NSImage? {
+    private static func decode(_ svg: String) -> NSImage? {
         let data = Data(svg.utf8)
         guard let image = NSImage(data: data), image.size.width > 0, image.size.height > 0 else {
             return nil

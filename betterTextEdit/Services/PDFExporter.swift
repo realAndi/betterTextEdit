@@ -16,7 +16,7 @@ enum PDFExporter {
 
     @MainActor
     static func write(_ attributed: NSAttributedString, to url: URL, layout: PageLayout) throws {
-        let paperSize = NSSize(width: layout.paperWidth, height: 792)
+        let paperSize = NSSize(width: layout.paperWidth, height: layout.paperHeight)
 
         let info = NSPrintInfo()
         info.paperSize = paperSize
