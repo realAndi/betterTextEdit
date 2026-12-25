@@ -70,7 +70,20 @@ final class PDFFile {
 
     // MARK: - Opening
 
-    init(data: Data) throws {
+    /// `password` opens a protected file. One that needs a password and isn't
+    /// given the right one still parses — its structure is in the clear — and
+    /// says so through `isEncrypted`.
+    convenience init(data: Data, password: String = "") throws {
+        try self.init(data: data, password: password, security: nil)
+    }
+
+    /// Reads back a revision of a file that has already been unlocked, which
+    /// is still under the same key.
+    convenience init(revision data: Data, of file: PDFFile) throws {
+        try self.init(data: data, password: "", security: file.security)
+    }
+
+    private init(data: Data, password: String, security known: PDFSecurity?) throws {
         bytes = [UInt8](data)
         guard bytes.count > 8,
               let header = PDFObjectParser.search(bytes, for: Array("%PDF-".utf8), from: 0),
@@ -80,18 +93,41 @@ final class PDFFile {
 
         loadCrossReferences()
         if trailer["Root"] == nil || entries.isEmpty { rebuild() }
+        unlock(with: password, or: known)
         guard !catalog.isEmpty else { throw ReadError.damaged("no document catalog") }
     }
 
-    convenience init(contentsOf url: URL) throws {
-        try self.init(data: try Data(contentsOf: url, options: [.mappedIfSafe]))
+    private func unlock(with password: String, or known: PDFSecurity?) {
+        guard let entry = trailer["Encrypt"] else { return }
+        // The one object that is never enciphered, since it says how the
+        // others are.
+        encryptNumber = entry.referenceValue?.number
+        var dictionary = (resolve(entry).dictionaryValue ?? [:]).mapValues { resolve($0) }
+        dictionary["CF"] = dictionary["CF"]?.dictionaryValue.map { filters in
+            .dictionary(filters.mapValues { filter in
+                .dictionary((resolve(filter).dictionaryValue ?? [:]).mapValues { resolve($0) })
+            })
+        }
+        let identifier = resolve(trailer["ID"]).asArray.first.flatMap { resolve($0).stringBytes } ?? Data()
+        security = known ?? PDFSecurity.open(dictionary, identifier: identifier, password: password)
+        // Whatever was read on the way here was read without the key.
+        cache.removeAll()
+        objectStreams.removeAll()
     }
 
-    /// Encrypted files are readable — PDFKit will happily decrypt one with an
-    /// empty owner password — but every string and stream in them is ciphered
-    /// under a key this parser does not derive. Reading one here would produce
-    /// nonsense, and writing one would produce a corrupt file.
-    var isEncrypted: Bool { trailer["Encrypt"] != nil }
+    convenience init(contentsOf url: URL, password: String = "") throws {
+        try self.init(data: try Data(contentsOf: url, options: [.mappedIfSafe]), password: password)
+    }
+
+    /// The protection the file is under, once it has been unlocked. Objects are
+    /// deciphered as they're read, so nothing past this point sees any of it.
+    private(set) var security: PDFSecurity?
+    private var encryptNumber: Int?
+
+    /// Whether the file is still locked: protected, and not by a password this
+    /// was given. Every string and stream in it is ciphertext, so reading one
+    /// here would produce nonsense and writing one would produce a corrupt file.
+    var isEncrypted: Bool { trailer["Encrypt"] != nil && security == nil }
 
     var version: String {
         let prefix = Array("%PDF-".utf8)
@@ -100,6 +136,13 @@ final class PDFFile {
         let to = min(from + 3, bytes.count)
         guard from < to else { return "1.4" }
         return String(decoding: bytes[from ..< to], as: UTF8.self)
+    }
+
+    /// The entry that says how the file is protected, as it stands in the file.
+    var encryption: [String: PDFValue] {
+        var entries = (resolve(trailer["Encrypt"]).dictionaryValue ?? [:]).mapValues { resolve($0) }
+        entries["CF"] = entries["CF"]?.dictionaryValue.map { .dictionary($0.mapValues { resolve($0) }) }
+        return entries
     }
 
     // MARK: - Objects
@@ -189,10 +232,12 @@ final class PDFFile {
         parser.resolveLength = { [weak self] in self?.resolve($0).intValue }
 
         guard case let .integer(found)? = parser.lexer.next(), found == number,
-              case .integer? = parser.lexer.next(),
+              case let .integer(generation)? = parser.lexer.next(),
               case let .keyword(word)? = parser.lexer.next(), word == "obj"
         else { return nil }
-        return parser.parseValue() ?? .null
+        let value = parser.parseValue() ?? .null
+        guard let security, number != encryptNumber else { return value }
+        return security.deciphered(value, number: number, generation: generation)
     }
 
     // MARK: Objects inside object streams

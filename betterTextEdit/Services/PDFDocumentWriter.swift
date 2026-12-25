@@ -99,6 +99,40 @@ struct PDFIncrementalWriter {
 
     var hasChanges: Bool { !updates.isEmpty }
 
+    // MARK: - The document as this leaves it
+
+    /// Follows a reference to what it will name once this is written, which
+    /// for an object this has replaced isn't what the file says.
+    func current(_ value: PDFValue) -> PDFValue {
+        guard case let .reference(number, _) = value else { return value }
+        return updates[number] ?? file.object(number)
+    }
+
+    var catalog: [String: PDFValue] {
+        current(trailerEntries["Root"] ?? file.trailer["Root"] ?? .null).dictionaryValue ?? [:]
+    }
+
+    mutating func updateCatalog(_ change: (inout [String: PDFValue]) -> Void) {
+        var catalog = self.catalog
+        change(&catalog)
+        if let number = (trailerEntries["Root"] ?? file.trailer["Root"])?.referenceValue?.number {
+            set(number, to: .dictionary(catalog))
+        } else {
+            set(trailer: "Root", to: add(.dictionary(catalog)))
+        }
+    }
+
+    /// Replaces a dictionary the catalog holds — in the object it's in, if it
+    /// has one of its own, so whatever else names that object agrees.
+    mutating func updateCatalog(entry: String, to dictionary: [String: PDFValue]) {
+        if let number = catalog[entry]?.referenceValue?.number {
+            set(number, to: .dictionary(dictionary))
+        } else {
+            let value = add(.dictionary(dictionary))
+            updateCatalog { $0[entry] = value }
+        }
+    }
+
     // MARK: - Writing
 
     /// Builds the revision as of now.
@@ -127,8 +161,12 @@ struct PDFIncrementalWriter {
         for number in updates.keys.sorted() {
             let generation = file.generation(of: number)
             placements[number] = Placement(offset: out.count, generation: generation)
+            // A revision of a protected file goes out under the same key as the
+            // rest of it.
+            let value = updates[number] ?? .null
             out.append(PDFObjectWriter.indirectObject(
-                number: number, generation: generation, value: updates[number] ?? .null
+                number: number, generation: generation,
+                value: file.security?.enciphered(value, number: number, generation: generation) ?? value
             ))
         }
 

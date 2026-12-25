@@ -280,7 +280,7 @@ enum PDFPageOperations {
     // MARK: - The page tree
 
     /// The node the catalog calls the document's pages.
-    private struct Root {
+    struct Root {
         var number: Int
         var generation: Int
         var dictionary: [String: PDFValue]
@@ -295,7 +295,7 @@ enum PDFPageOperations {
         var reference: PDFValue { .reference(number: number, generation: generation) }
     }
 
-    private static func root(of file: PDFFile, into writer: inout PDFIncrementalWriter) -> Root {
+    static func root(of file: PDFFile, into writer: inout PDFIncrementalWriter) -> Root {
         if case let .reference(number, _)? = file.catalog["Pages"],
            let dictionary = file.object(number).dictionaryValue, !dictionary.isEmpty {
             let kids = file.resolve(dictionary["Kids"] ?? .null).arrayValue ?? []
@@ -335,7 +335,7 @@ enum PDFPageOperations {
     ///
     /// The intermediate nodes are left in the file unreferenced. An incremental
     /// update cannot take bytes out, and an object nothing names is inert.
-    private static func flatten(
+    static func flatten(
         _ pages: [PDFValue],
         under root: Root,
         into writer: inout PDFIncrementalWriter,
@@ -363,13 +363,7 @@ enum PDFPageOperations {
         writer.set(root.number, to: .dictionary(dictionary))
         guard root.isNew else { return }
 
-        var catalog = file.catalog
-        catalog["Pages"] = root.reference
-        if let number = file.trailer["Root"]?.referenceValue?.number {
-            writer.set(number, to: .dictionary(catalog))
-        } else {
-            writer.set(trailer: "Root", to: writer.add(.dictionary(catalog)))
-        }
+        writer.updateCatalog { $0["Pages"] = root.reference }
     }
 
     /// Puts the attributes a page was only inheriting onto the page itself.
@@ -384,7 +378,7 @@ enum PDFPageOperations {
     /// Values are carried as they were written rather than as they resolve, so
     /// a `/Resources` an ancestor named by reference stays that one reference
     /// instead of copying the whole resource graph onto every page that moved.
-    private static func materialize(
+    static func materialize(
         _ dictionary: inout [String: PDFValue], of page: PDFValue, in file: PDFFile
     ) {
         for key in ["Resources", "MediaBox", "CropBox", "Rotate"] {

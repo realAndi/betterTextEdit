@@ -62,6 +62,16 @@ import Foundation
 /// a rewrite reads the objects through whatever `PDFFile` had to do to find
 /// them and writes a table that is right, which is the only repair there is.
 enum PDFDocumentRewriter {
+    /// What's to become of a document's password.
+    enum Protection: Equatable {
+        /// The passwords it has, if it has any.
+        case asItIs
+        case none
+        /// New ones. `user` opens it, and is empty for a document anyone can
+        /// open; `owner` is needed to change it, or its protection.
+        case new(user: String, owner: String, permissions: PDFSecurity.Permissions)
+    }
+
     enum RewriteError: LocalizedError {
         case encrypted
         case noCatalog
@@ -78,7 +88,7 @@ enum PDFDocumentRewriter {
             case .encrypted:
                 "Every string and stream inside it is enciphered under a key that needs the password. "
                     + "Copying them into a new file without deciphering them first would produce a "
-                    + "document that opens to nothing. Remove the password in Preview, then try again."
+                    + "document that opens to nothing. Open it with its password, then try again."
             case .noCatalog:
                 nil
             }
@@ -94,7 +104,16 @@ enum PDFDocumentRewriter {
     /// avoid: an object's new number is not known until the walk that finds it
     /// has finished, and every reference to it has to be rewritten before any
     /// of them can be placed.
-    static func rewrite(_ file: PDFFile) throws -> Data {
+    ///
+    /// Every object is deciphered on its way in, so what protects the result is
+    /// whatever is put on it on its way out. That's the same protection unless
+    /// `protection` says otherwise: a password that quietly went missing when a
+    /// file was tidied up would be a poor sort of password.
+    ///
+    /// `packing` puts the small objects together in compressed streams, as PDF
+    /// 1.5 and later can. It's what makes a file as small as it goes, at the
+    /// cost of readers from before 2003.
+    static func rewrite(_ file: PDFFile, protecting protection: Protection = .asItIs, packing: Bool = false) throws -> Data {
         // Rewriting an encrypted file without deciphering it first produces a
         // file that is corrupt rather than one that is refused: the strings and
         // streams would be copied as ciphertext under a trailer that no longer
@@ -117,19 +136,39 @@ enum PDFDocumentRewriter {
             throw RewriteError.noCatalog
         }
 
-        var out = header(version: file.version)
+        let shield: (security: PDFSecurity, dictionary: [String: PDFValue])? = switch protection {
+        case .none: nil
+        case .asItIs: file.security.map { ($0, file.encryption) }
+        case let .new(user, owner, permissions): PDFSecurity.protect(user: user, owner: owner, allowing: permissions)
+        }
+
+        let version = shield == nil || protection == .asItIs ? file.version : "2.0"
+        if packing {
+            let objects = numbering.map { (number: map[$0] ?? 0, value: renumbered(prepared(file.object($0)), by: map)) }
+            return packed(objects, trailer: trailer.mapValues { renumbered($0, by: map) }, shield: shield, version: version)
+        }
+
+        var out = header(version: version)
         var offsets: [Int] = []
         for number in numbering {
             offsets.append(out.count)
             // No generation on any of them, here or in the table below.
+            let renumber = map[number] ?? 0
+            let value = renumbered(prepared(file.object(number)), by: map)
             out.append(PDFObjectWriter.indirectObject(
-                number: map[number] ?? 0,
-                value: renumbered(prepared(file.object(number)), by: map)
+                number: renumber,
+                value: shield?.security.enciphered(value, number: renumber, generation: 0) ?? value
             ))
         }
 
         var complete = trailer.mapValues { renumbered($0, by: map) }
-        complete["Size"] = .integer(numbering.count + 1)
+        if let shield {
+            offsets.append(out.count)
+            out.append(PDFObjectWriter.indirectObject(number: offsets.count, value: .dictionary(shield.dictionary)))
+            complete["Encrypt"] = .reference(number: offsets.count, generation: 0)
+            identify(&complete)
+        }
+        complete["Size"] = .integer(offsets.count + 1)
         append(table: offsets, trailer: complete, to: &out)
         return out
     }
@@ -146,11 +185,90 @@ enum PDFDocumentRewriter {
     /// written under — and carrying any of them onto a classic table would
     /// describe a file that was never written.
     private static let discarded: Set<String> = [
-        "Prev", "XRefStm", "Size", "Type", "W", "Index", "Filter", "DecodeParms", "Length",
+        "Prev", "XRefStm", "Size", "Type", "W", "Index", "Filter", "DecodeParms", "Length", "Encrypt",
     ]
 
     private static func carried(from trailer: [String: PDFValue]) -> [String: PDFValue] {
-        trailer.filter { !discarded.contains($0.key) }
+        trailer.filter { !discarded.contains($0.key) && !$0.value.isNull }
+    }
+
+    /// Protection is defined in terms of the identifier, so a file that never
+    /// had one gets one.
+    private static func identify(_ trailer: inout [String: PDFValue]) {
+        guard trailer["ID"] == nil else { return }
+        let identifier = PDFValue.string(Data((0 ..< 16).map { _ in UInt8.random(in: .min ... .max) }))
+        trailer["ID"] = .array([identifier, identifier])
+    }
+
+    // MARK: - Packed
+
+    /// The same file with everything that isn't a stream gathered into streams,
+    /// a couple of hundred at a time, and an index that is one too.
+    private static func packed(
+        _ objects: [(number: Int, value: PDFValue)], trailer: [String: PDFValue],
+        shield: (security: PDFSecurity, dictionary: [String: PDFValue])?, version: String
+    ) -> Data {
+        var out = header(version: Double(version).map { $0 >= 1.5 } ?? false ? version : "1.5")
+        /// Where each object is: at an offset, or at a place in another.
+        var rows: [Int: (kind: UInt8, first: Int, second: Int)] = [0: (0, 0, 65535)]
+        var next = objects.count + 1
+
+        func write(_ value: PDFValue, as number: Int, enciphering: Bool = true) {
+            rows[number] = (1, out.count, 0)
+            let value = enciphering ? shield?.security.enciphered(value, number: number, generation: 0) ?? value : value
+            out.append(PDFObjectWriter.indirectObject(number: number, value: value))
+        }
+
+        var small: [(number: Int, value: PDFValue)] = []
+        // A protected document's catalog has to be where it can be read before
+        // anything has been unlocked.
+        let catalog = shield == nil ? nil : trailer["Root"]?.referenceValue?.number
+        for object in objects {
+            if object.value.streamValue == nil, object.number != catalog {
+                small.append(object)
+            } else {
+                write(object.value, as: object.number)
+            }
+        }
+        for start in stride(from: 0, to: small.count, by: 200) {
+            let group = small[start ..< min(start + 200, small.count)]
+            var index = Data(), body = Data()
+            for (place, object) in group.enumerated() {
+                index.append(Data("\(object.number) \(body.count) ".utf8))
+                body.append(PDFObjectWriter.data(for: object.value))
+                body.append(0x0A)
+                // Enciphered with the stream they're in, and not again.
+                rows[object.number] = (2, next, place)
+            }
+            write(.stream(PDFObjectWriter.stream(index + body, extra: [
+                "Type": .name("ObjStm"), "N": .integer(group.count), "First": .integer(index.count),
+            ])), as: next)
+            next += 1
+        }
+
+        var entries = trailer
+        if let shield {
+            write(.dictionary(shield.dictionary), as: next, enciphering: false)
+            entries["Encrypt"] = .reference(number: next, generation: 0)
+            identify(&entries)
+            next += 1
+        }
+
+        let start = out.count
+        rows[next] = (1, start, 0)
+        var table = Data(capacity: (next + 1) * 7)
+        for number in 0 ... next {
+            let row = rows[number] ?? (0, 0, 0)
+            table.append(row.kind)
+            for shift in [24, 16, 8, 0] { table.append(UInt8(truncatingIfNeeded: row.first >> shift)) }
+            for shift in [8, 0] { table.append(UInt8(truncatingIfNeeded: row.second >> shift)) }
+        }
+        entries["Type"] = .name("XRef")
+        entries["Size"] = .integer(next + 1)
+        entries["W"] = .array([.integer(1), .integer(4), .integer(2)])
+        out.append(PDFObjectWriter.indirectObject(number: next, value: .stream(PDFObjectWriter.stream(table, extra: entries))))
+        out.append(Data("startxref\n\(start)\n%%EOF\n".utf8))
+        return out
     }
 
     // MARK: - The graph

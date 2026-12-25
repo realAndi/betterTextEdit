@@ -51,8 +51,8 @@ enum PDFFilters {
         case "ASCIIHexDecode", "AHx": asciiHexDecode(data)
         case "ASCII85Decode", "A85": ascii85Decode(data)
         case "RunLengthDecode", "RL": runLengthDecode(data)
-        // A filter nobody has heard of, or `Crypt`, which means the document is
-        // encrypted and this is not the layer that should be guessing.
+        // Names how a stream is enciphered, which `PDFFile` has already seen to.
+        case "Crypt": data
         default: nil
         }
     }
