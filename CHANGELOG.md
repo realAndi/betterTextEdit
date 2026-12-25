@@ -25,6 +25,24 @@ since they're read by someone deciding whether to click Install.
 - Converting Word documents to Markdown keeps heading levels, quotations, task
   lists, and lists nested under numbered items.
 
+### PDFs
+
+- Edit the page itself. Retype a paragraph and it rewraps in its own font;
+  move, resize, replace or delete a picture; find and replace throughout.
+- Redact text, pictures and drawing. What's marked is removed from the file,
+  not covered up, along with every earlier version kept inside it.
+- Combine PDFs and pictures into one, insert pages from other files, extract
+  or delete a range of pages, and split a document into several files.
+- Set a password to open a document, or to change it, and take one off.
+  Protected files can now be edited, and stay protected.
+- Reduce a file's size, with three levels of quality.
+- See what a document carries that isn't on its pages, and remove it.
+- Fill in and sign any form, draw on the page, reply to comments, and add
+  headers, page numbers and watermarks.
+- Make a scan searchable, make a PDF from a scanner or a phone's camera, and
+  run a job over a whole folder.
+- Damaged PDFs are repaired when they're opened.
+
 ### Files
 
 - A file changed by another app updates on its own, or asks if you have changes

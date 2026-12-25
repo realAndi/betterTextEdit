@@ -6,6 +6,62 @@ import UniformTypeIdentifiers
 /// What the menus do with a PDF or a picture beyond editing it: getting its
 /// text, its pages and its images out.
 extension AppModel {
+    /// A finished combination, as a new document nobody has saved yet.
+    func openCombined(_ data: Data) {
+        guard let document = EditorDocument.pdf(data, name: "Combined") else {
+            return showError(title: "Those files couldn’t be combined.", message: "What came of them wouldn’t open again.")
+        }
+        add(document)
+    }
+
+    func openExtracted(_ data: Data) {
+        let name = selectedDocument?.baseName ?? "Document"
+        guard let document = EditorDocument.pdf(data, name: "\(name) extract") else { return }
+        add(document)
+    }
+
+    /// Writes every page, or every few, to a file of its own in a folder the
+    /// user picks.
+    func splitPDF(_ session: PDFEditSession) {
+        guard let document = selectedDocument, session.document.pageCount > 1 else { return }
+        let count = session.document.pageCount
+
+        let panel = NSOpenPanel()
+        panel.title = "Split into Files"
+        panel.message = "Choose where to put the files. The original isn’t changed."
+        panel.prompt = "Split"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = (document.url ?? document.sourceURL)?.deletingLastPathComponent()
+        let field = NSTextField(string: "1")
+        field.alignment = .right
+        field.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        let row = NSStackView(views: [NSTextField(labelWithString: "Pages in each file:"), field])
+        row.edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
+        panel.accessoryView = row
+        panel.isAccessoryViewDisclosed = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+
+        let size = min(max(field.integerValue, 1), count)
+        let digits = String(count).count
+        var first: URL?
+        for start in stride(from: 0, to: count, by: size) {
+            let end = min(start + size, count)
+            guard let data = session.extract(Array(start ..< end)) else { return }
+            func number(_ page: Int) -> String { String(format: "%0\(digits)d", page) }
+            let pages = end - start == 1 ? "page \(number(start + 1))" : "pages \(number(start + 1))-\(number(end))"
+            let url = uniqueURL(named: "\(document.baseName) \(pages)", in: folder, extension: "pdf")
+            do {
+                try data.write(to: url, options: .atomic)
+                first = first ?? url
+            } catch {
+                return showError(title: "The files couldn’t be written.", message: message(for: error))
+            }
+        }
+        if let first { NSWorkspace.shared.activateFileViewerSelecting([first]) }
+    }
+
     /// Lifts a PDF's text into an editable formatted document, with the outline
     /// the page's own geometry states — headings, lists and paragraphs rather
     /// than a run of lines.

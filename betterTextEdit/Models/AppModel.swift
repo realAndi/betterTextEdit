@@ -338,6 +338,17 @@ final class AppModel: ObservableObject {
         scan = ScanImportModel()
     }
 
+    // MARK: - Combining files
+
+    /// The files being put together, while their sheet is open.
+    @Published var combining: PDFCombineModel?
+
+    func combineFiles() {
+        let model = PDFCombineModel()
+        model.choose()
+        if !model.items.isEmpty || model.problem != nil { combining = model }
+    }
+
     // MARK: - Working a folder
 
     /// The folder job being set up, run, or read, while its sheet is open.
@@ -626,11 +637,11 @@ final class AppModel: ObservableObject {
     /// Picks a filename that doesn't collide with anything already in
     /// `folder`, the way Finder resolves a duplicate — "name.png", then
     /// "name 2.png", "name 3.png", and on from there.
-    func uniqueURL(named name: String, in folder: URL) -> URL {
-        var url = folder.appendingPathComponent(name).appendingPathExtension("png")
+    func uniqueURL(named name: String, in folder: URL, extension type: String = "png") -> URL {
+        var url = folder.appendingPathComponent(name).appendingPathExtension(type)
         var suffix = 2
         while FileManager.default.fileExists(atPath: url.path) {
-            url = folder.appendingPathComponent("\(name) \(suffix)").appendingPathExtension("png")
+            url = folder.appendingPathComponent("\(name) \(suffix)").appendingPathExtension(type)
             suffix += 1
         }
         return url

@@ -41,6 +41,7 @@ struct BetterTextEditApp: App {
         .restorationBehavior(.disabled)
         .commands {
             EditorCommands(model: model)
+            PDFCommands(model: model)
         }
 
         // No `Settings` scene. Settings opens as a tab in the window instead —
@@ -278,6 +279,7 @@ struct EditorCommands: Commands {
             // Three ways into the same review sheet, because they are three
             // ways of getting paper into a Mac and not three features: a folder
             // of pictures, a scanner, and a phone held over the page.
+            Button("Combine Files into PDF…") { model.combineFiles() }
             Button("New PDF from Images…") { model.newPDFFromImages() }
             Button("Import from Scanner…") { model.newPDFFromScanner() }
             Button("Capture Pages…") { model.newPDFFromCapture() }

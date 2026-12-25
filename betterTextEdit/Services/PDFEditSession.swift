@@ -52,16 +52,20 @@ final class PDFEditSession: ObservableObject {
     @Published var notice: String?
 
     /// Why editing is unavailable, if it is.
-    let blockedReason: String?
+    @Published private(set) var blockedReason: String?
+    /// Whether the owner's password would make the difference.
+    @Published private(set) var needsOwnerPassword = false
 
     private(set) var data: Data
-    private var file: PDFFile?
+    private(set) var password: String
+    private(set) var file: PDFFile?
     private var model = PDFPageText()
     private var loadedPage = -1
     /// One step on either stack: the bytes as they were, and the version
     /// number that tells them apart from any other.
     private struct Version {
         let data: Data
+        let password: String
         let id: Int
     }
 
@@ -71,6 +75,8 @@ final class PDFEditSession: ObservableObject {
     /// Which pages a reader gets nothing out of, and the version that was read
     /// from.
     private var silentCache: (version: Int, pages: [Int])?
+
+    private var pictureCache: (version: Int, page: Int, pictures: [PDFImagePlacer.Placement])?
 
     private var history: [Version] = []
     /// The versions stepped off, newest last. Undo and redo hand entries
@@ -92,36 +98,85 @@ final class PDFEditSession: ObservableObject {
 
     // MARK: - Opening
 
-    init?(data: Data, document: PDFDocument) {
+    /// `password` is the one the document was opened with. The bytes stay
+    /// protected by it, whatever is done to them, until it's taken off.
+    init?(data: Data, document: PDFDocument, password: String = "") {
         self.data = data
         self.document = document
+        self.password = password
+        open()
+    }
 
+    /// Works out whether the document can be edited, and says why if not.
+    private func open() {
+        file = nil
+        blockedReason = nil
         do {
-            let file = try PDFFile(data: data)
+            var file = try PDFFile(data: data, password: password)
+            file.checkTable()
+
             if file.isEncrypted {
-                self.file = nil
-                blockedReason = "This PDF is encrypted, so its text can’t be rewritten."
-            } else if file.isRepaired {
-                self.file = nil
-                blockedReason = "This PDF’s cross-reference table is damaged. "
-                    + "betterTextEdit can show it, but saving changes into it would build on the damage."
-            } else if let signature = file.signature {
+                blockedReason = "This PDF is protected in a way betterTextEdit can’t unlock, so it’s open read-only."
+                return
+            }
+            if let security = file.security, !security.allowsEditing {
+                blockedReason = "This PDF’s owner doesn’t allow changes. Its owner password unlocks it."
+                needsOwnerPassword = true
+                return
+            }
+            if let signature = file.signature {
                 // A signed document is one whose bytes were promised, and an
                 // incremental update breaks the promise as surely as a rewrite
                 // does: Acrobat shows the appended revision as an alteration
                 // and the signature as invalid. Reading, searching and copying
                 // are PDFKit's and go on working; nothing that writes does.
-                self.file = nil
                 blockedReason = Self.reason(for: signature)
-            } else {
-                self.file = file
-                blockedReason = nil
+                return
             }
+            if file.isRepaired {
+                // A change appended to a table that's wrong is a good section on
+                // a bad one. So the file is written out whole first, through
+                // whatever it took to find everything, with a table that's
+                // right — which is what Acrobat does, and says, too.
+                let mended = try PDFDocumentRewriter.rewrite(file)
+                guard let document = Self.document(mended, password: password), document.pageCount == self.document.pageCount,
+                      let whole = try? PDFFile(data: mended, password: password), !whole.isRepaired
+                else {
+                    blockedReason = "This PDF is damaged. betterTextEdit can show it, but not well enough to edit."
+                    return
+                }
+                file = whole
+                data = mended
+                self.document = document
+                versionsIssued += 1
+                version = versionsIssued
+                hasChanges = true
+                notice = "This PDF was damaged and has been repaired. Save it to keep the repaired version."
+            }
+            self.file = file
         } catch {
-            file = nil
             blockedReason = (error as? LocalizedError)?.errorDescription
                 ?? "This PDF’s structure couldn’t be read well enough to edit."
         }
+    }
+
+    /// Lifts the restrictions on a document, given its owner's password.
+    func unlock(withOwnerPassword attempt: String) -> Bool {
+        guard let unlocked = try? PDFFile(data: data, password: attempt), unlocked.security?.isOwner == true,
+              let document = Self.document(data, password: attempt)
+        else { return false }
+        password = attempt
+        needsOwnerPassword = false
+        self.document = document
+        open()
+        return true
+    }
+
+    /// Bytes as PDFKit shows them, unlocked.
+    private static func document(_ data: Data, password: String) -> PDFDocument? {
+        guard let document = PDFDocument(data: data) else { return nil }
+        if document.isLocked { document.unlock(withPassword: password) }
+        return document
     }
 
     /// Why a signed document opens read-only, in the words the toolbar shows
@@ -625,7 +680,7 @@ final class PDFEditSession: ObservableObject {
     /// selected from the middle of its first line to the middle of its last is
     /// not a rectangle, and highlighting the rectangle around it would mark up
     /// words nobody selected.
-    private func boxes(of selection: PDFSelection) -> [Int: [CGRect]] {
+    func boxes(of selection: PDFSelection) -> [Int: [CGRect]] {
         var quads: [Int: [CGRect]] = [:]
         for line in selection.selectionsByLine() {
             for page in line.pages {
@@ -837,6 +892,18 @@ final class PDFEditSession: ObservableObject {
         } catch {
             errorMessage = message(for: error)
         }
+    }
+
+    // MARK: - The pictures on a page
+
+    /// The pictures on a page, kept for as long as the bytes they were read
+    /// from. This is asked on every pass of the view that outlines them.
+    func pictures(onPage index: Int) -> [PDFImagePlacer.Placement] {
+        if let pictureCache, pictureCache.version == version, pictureCache.page == index { return pictureCache.pictures }
+        guard let file, let page = file.pageReference(at: index) else { return [] }
+        let pictures = PDFImagePlacer.placements(onPage: page, in: file)
+        pictureCache = (version, index, pictures)
+        return pictures
     }
 
     // MARK: - Stamping
@@ -1142,7 +1209,7 @@ final class PDFEditSession: ObservableObject {
     /// adopted, one step on the undo stack, and a document with something to
     /// save. What is added is the count — a page tree is the one thing an edit
     /// can get wrong without the page it produces looking wrong.
-    private func commitPages(
+    func commitPages(
         expecting pages: Int?, showing index: Int, _ rewrite: (PDFFile) throws -> Data
     ) {
         guard let file else { return }
@@ -1167,14 +1234,15 @@ final class PDFEditSession: ObservableObject {
         // on the stack rather than dropped off it, or the step back is lost
         // and the button that offered it quietly stops offering anything.
         guard let previous = history.last,
-              let document = PDFDocument(data: previous.data),
-              let file = try? PDFFile(data: previous.data)
+              let document = Self.document(previous.data, password: previous.password),
+              let file = try? PDFFile(data: previous.data, password: previous.password)
         else { return }
         history.removeLast()
         // Recorded only once the step back is certain, so a version that won't
         // reopen leaves no way forward to bytes nothing ever came back from.
-        redoStack.append(Version(data: data, id: version))
+        redoStack.append(Version(data: data, password: password, id: version))
         data = previous.data
+        password = previous.password
         version = previous.id
         self.file = file
         self.document = document
@@ -1191,12 +1259,13 @@ final class PDFEditSession: ObservableObject {
     /// left to save, the same as if it had never been undone.
     func redo() {
         guard let next = redoStack.last,
-              let document = PDFDocument(data: next.data),
-              let file = try? PDFFile(data: next.data)
+              let document = Self.document(next.data, password: next.password),
+              let file = try? PDFFile(data: next.data, password: next.password)
         else { return }
         redoStack.removeLast()
-        history.append(Version(data: data, id: version))
+        history.append(Version(data: data, password: password, id: version))
         data = next.data
+        password = next.password
         version = next.id
         self.file = file
         self.document = document
@@ -1222,9 +1291,14 @@ final class PDFEditSession: ObservableObject {
     /// pages under them has moved the one they were looking at with it, and the
     /// index it now sits at is something only the edit knows. Nil leaves them
     /// on the index they were on, which is every edit to what is drawn.
-    private func adopt(_ rewritten: Data, expecting pages: Int? = nil, showing index: Int? = nil) {
+    ///
+    /// `password` is a new one to open it with, for the edits that change it.
+    func adopt(_ rewritten: Data, expecting pages: Int? = nil, showing index: Int? = nil, password: String? = nil) {
+        let password = password ?? self.password
         let expected = pages ?? document.pageCount
-        guard let document = PDFDocument(data: rewritten), let file = try? PDFFile(data: rewritten) else {
+        guard let document = Self.document(rewritten, password: password), !document.isLocked,
+              let file = try? PDFFile(data: rewritten, password: password), !file.isEncrypted
+        else {
             errorMessage = "That edit produced a file that couldn’t be reopened, so it wasn’t applied."
             return
         }
@@ -1234,7 +1308,7 @@ final class PDFEditSession: ObservableObject {
             return
         }
 
-        history.append(Version(data: data, id: version))
+        history.append(Version(data: data, password: self.password, id: version))
         if history.count > Self.historyLimit { history.removeFirst() }
         // An edit made after undoing forks the file: what was ahead describes
         // bytes these no longer lead to, and stepping onto them would be a jump
@@ -1244,6 +1318,7 @@ final class PDFEditSession: ObservableObject {
         versionsIssued += 1
         version = versionsIssued
         data = rewritten
+        self.password = password
         self.file = file
         self.document = document
         hasChanges = true
@@ -1264,6 +1339,21 @@ final class PDFEditSession: ObservableObject {
     private func clampPageIndex() {
         guard pageIndex >= document.pageCount else { return }
         pageIndex = max(document.pageCount - 1, 0)
+    }
+
+    func report(_ error: Error) {
+        errorMessage = message(for: error)
+    }
+
+    /// For work done elsewhere that takes long enough to need saying so.
+    func begin(_ doing: String) {
+        isBusy = true
+        progress = doing
+    }
+
+    func finish() {
+        isBusy = false
+        progress = nil
     }
 
     private func message(for error: Error) -> String {
@@ -1327,7 +1417,7 @@ final class PDFEditSession: ObservableObject {
     /// without the key: what a stream holds is ciphered, and how long it is is
     /// not.
     func spaceAudit() -> PDFSpaceAudit.Report? {
-        guard let file = file ?? (try? PDFFile(data: data)) else { return nil }
+        guard let file = file ?? (try? PDFFile(data: data, password: password)) else { return nil }
         return PDFSpaceAudit.audit(file)
     }
 
@@ -1367,7 +1457,7 @@ final class PDFEditSession: ObservableObject {
     // MARK: - Saving
 
     func write(to url: URL) throws {
-        try data.write(to: url, options: .atomic)
+        try SafeFileWriter.write(data, to: url)
         // The undo stack survives the save. Saving is not a decision to give up
         // being able to take an edit back — no other editor treats it as one.
         savedVersion = version

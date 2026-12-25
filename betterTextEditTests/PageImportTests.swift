@@ -166,6 +166,22 @@ struct PageImportTests {
         #expect(words(joined) == files.flatMap { words($0.1.data) })
     }
 
+    @Test("Several pages go at once, and never all of them")
+    func deletes() throws {
+        let file = try PDFFile(data: entangled())
+        #expect(try words(PDFPageOperations.delete(pages: [0, 2], in: file)) == ["Page two|Hidden"])
+        #expect(throws: PDFPageOperations.PageError.self) { _ = try PDFPageOperations.delete(pages: [0, 1, 2], in: file) }
+        #expect(throws: PDFPageOperations.PageError.self) { _ = try PDFPageOperations.delete(pages: [7], in: file) }
+    }
+
+    @Test("Pages are named the way people name them", arguments: [
+        ("1", [0]), ("1-3, 5", [0, 1, 2, 4]), (" 2 – 4 ;9", [1, 2, 3, 8]), ("3-1", [2, 1, 0]), ("2,2", [1, 1]),
+        ("", nil), ("0", nil), ("11", nil), ("1-", nil), ("x", nil), ("1-2-3", nil), ("-2", nil),
+    ] as [(String, [Int]?)])
+    func names(_ phrase: String, _ pages: [Int]?) {
+        #expect(PDFPageOperations.pages(named: phrase, of: 10) == pages)
+    }
+
     @Test("Nothing to take, and nothing that's locked")
     func refuses() throws {
         let file = try PDFFile(data: entangled())

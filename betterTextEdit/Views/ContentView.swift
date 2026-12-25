@@ -87,6 +87,12 @@ struct ContentView: View {
         }
         // The window's sheet too, and for the same reason: a batch works on
         // files nobody has open, so there is no document to hang it off.
+        .sheet(item: $model.combining) { combining in
+            PDFCombineSheet(model: combining) { data in
+                model.combining = nil
+                if let data { model.openCombined(data) }
+            }
+        }
         .sheet(item: $model.batch) { batch in
             PDFBatchSheet(model: batch) { model.batch = nil }
         }

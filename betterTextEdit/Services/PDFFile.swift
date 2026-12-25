@@ -211,6 +211,23 @@ final class PDFFile {
     /// to be written out whole instead.
     private(set) var isRepaired = false
 
+    /// Looks at where the table says each object is, without reading any of
+    /// them, so that a table that's wrong anywhere is known to be wrong now
+    /// rather than at the first edit to land on it.
+    func checkTable() {
+        for (number, entry) in entries {
+            guard !isRepaired, case let .offset(offset, _) = entry else { continue }
+            let isThere = [offset, offset + headerOffset].contains { place in
+                guard place >= 0, place < bytes.count else { return false }
+                var lexer = PDFLexer(bytes, at: place)
+                guard case .integer(number)? = lexer.next(), case .integer? = lexer.next() else { return false }
+                return lexer.next() == .keyword("obj")
+            }
+            // Finding it the long way is what marks the file as mended.
+            if !isThere { _ = object(number) }
+        }
+    }
+
     private func load(_ number: Int) -> PDFValue? {
         switch entries[number] {
         case let .offset(offset, _):

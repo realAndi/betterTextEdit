@@ -20,7 +20,9 @@ A native macOS editor with four faces: a code editor for text and source files, 
 - **Reads and writes Word documents itself**, rather than through macOS's lossy converter — numbered lists stay numbered, links keep their destinations, tables keep their merged cells, highlighting, pictures, headings, footnotes, fields, headers and footers all survive an edit-and-save round trip. Verified by opening the results in Microsoft Word
 - **Opens Rich Text and OpenDocument files with their formatting intact**, and saves them back in place
 - **Edits that formatting** — a format bar and a Format menu for typeface, size, style, colour, and alignment, plus the standard macOS Font and Colour panels
-- **Edits PDFs** — highlight, underline, and strike through text, add notes, fill in forms, rotate, reorder, delete, insert, and export pages, find text, and open password-protected files; ⌘S writes it all back into the PDF
+- **Edits PDFs themselves** — retype a paragraph on the page and it rewraps, move or replace a picture, find and replace, fill in and sign forms, highlight, comment and draw, add headers, page numbers and watermarks, and turn a scan into something searchable. It works in the file, so what you don't touch isn't touched
+- **Redacts for real** — what's marked is taken out of the file, not covered up, along with every earlier version kept inside it
+- **Combines, splits and rearranges PDFs**, makes them small enough to send, puts passwords on and takes them off, and removes hidden information before you share them
 - **Reads scanned PDFs and pictures** with on-device text recognition, and extracts text *and images* from any PDF into an editable document
 - **Prints** anything it opens — ⌘P
 - Converts any formatted document to Markdown
@@ -39,7 +41,7 @@ A native macOS editor with four faces: a code editor for text and source files, 
 | OpenDocument | `.odt` | Word processor | `NSAttributedString` | The same file |
 | Word 97–2004 | `.doc` | Word processor | `NSAttributedString` | A `.docx` copy (`.doc` on request) |
 | Web archive | `.webarchive` | Word processor | `NSAttributedString` | A `.docx` copy |
-| PDF | `.pdf` | PDF viewer and editor | PDFKit | The same file |
+| PDF | `.pdf` | PDF viewer and editor | PDFKit to show it, its own engine to change it | The same file |
 | Images | `.png`, `.jpg`, `.heic`, `.webp`, `.avif`, `.gif`, `.tiff`, `.dng`, `.cr2`, `.nef`, `.arw`, … | Image viewer | ImageIO | — (read only) |
 
 ### Formatted documents
@@ -83,7 +85,8 @@ These are worth knowing before you rely on a round trip.
 - **Macro-enabled documents and templates** open as documents and save as a `.docx` copy: macros can't be written, and writing a template's contents over it would turn it into a document.
 - **macOS's Rich Text writer can't hold pictures** — save as RTFD or Word to keep them. Its OpenDocument writer drops pictures too, and its Word 97–2004 writer drops lists, links, and pictures. betterTextEdit says what a format will lose before a save simplifies a document.
 - **Pages, Keynote, Numbers, and EPUB** have no public reader. Opening one names the format and suggests an export rather than showing a wall of binary.
-- **PDF text isn't edited in place** — PDFs can be marked up, filled in, and rearranged, but rewording one means extracting its text into a document. Text recognised from a scan goes into a new document rather than being embedded in the PDF as a searchable layer.
+- **PDFs that are signed or certified open read-only**, since any change would break the signature. Signatures aren't checked yet, and signing with a certificate isn't supported.
+- **PDF form fields can be filled in but not created**, and a text with no character mapping can be deleted or redacted but not retyped.
 - `.html` opens as source to edit, not as a formatted document.
 
 ### Pictures
@@ -132,15 +135,23 @@ The editor only ever sees `\n`; a file's line endings are put back on the way ou
 
 ### Editing PDFs
 
-PDFs open ready to work on. Highlight, underline, or strike through the selected text, or leave a note — click its icon later to read, change, or delete it. Rotate, reorder, delete, or export pages, or insert pages from other PDFs or pictures. Fill in forms in place. ⌘S writes it all back into the same file, safely: the new version goes to a scratch file first and only replaces the original once it's complete. Every change can be undone, and each PDF keeps its own undo history.
+PDFKit draws the pages. Everything that changes one goes through the app's own engine, which reads the file's objects, rewrites the ones involved, and adds them to the end — so the original is always intact inside the result, an edit can't lose anything it doesn't understand, and every one is opened again before it's believed. ⌘Z steps back through all of it.
 
-The sidebar shows every page. Click to go to one, ⌘/⇧-click to pick several for the page commands, drag to reorder, or right-click for Rotate, Export, and Delete. If the PDF has a table of contents, it's a click away. The thumbnails are drawn by `PDFPage` rather than `PDFThumbnailView`, because on macOS 26 the latter ignores page rotation.
+**Edit** outlines the paragraphs and pictures on a page. Click a paragraph to retype it, in its own font where that has the letters; drag it, or pull its sides, to move it or change its width. Click a picture to move it, resize it by a corner, replace it or delete it.
 
-**Password-protected PDFs** ask for their password instead of refusing to open. Once unlocked, a saved copy stays encrypted with the same password.
+**Redact** (*Document ▸ Redact…*) marks areas by dragging, or every appearance of a name or number at once. Applying it takes out the characters under each mark, paints over those pixels in the pictures themselves, cuts lines and shapes where they cross, and removes any comments and form fields there. The document is then written afresh, with no earlier version inside, and read back to check that nothing is left. Text in an embedded font can still show *which* letters a document used, though not where.
+
+**Pages** can be dragged into order in the sidebar, or named: *Extract Pages…* and *Delete Pages…* take `1-3, 5`. *Insert Pages from File…* and *File ▸ Combine Files into PDF…* take PDFs and pictures. Links between pages, bookmarks, form fields and hidden layers come along; two copies of the same form stay separate.
+
+**Passwords** use 256-bit AES. A document can ask for one password to open it and another to change it, and files protected by other apps, back to the 40-bit kind, can be opened, edited and saved without losing theirs. A document whose owner doesn't allow changes isn't changed without the owner's password.
+
+**Reduce File Size** brings each picture down to the detail its size on the page can show, and packs everything else. **Remove Hidden Information** lists what a file carries that isn't on its pages — properties, attachments, scripts, hidden layers, earlier versions — and takes out what you choose.
+
+A damaged PDF is repaired as it opens, where it can be, and says so.
 
 **Scanned PDFs and pictures.** *Extract Text from PDF* reads pages that have no text layer using Vision's on-device document recognition, which keeps paragraphs in reading order and turns a title into a heading. It shows progress and can be cancelled. *Convert ▸ Recognise Text in Image* does the same for pictures.
 
-**Find in PDF.** ⌘F jumps to the find field below the page. It shows every match at once with a count; Return and ⇧Return step through them, and Esc clears.
+**Find in PDF.** ⌘F opens the find bar, which shows every match with a count, steps through them, and replaces one or all.
 
 ### Printing
 
@@ -201,6 +212,7 @@ Open files are tabs, with a `+` at the end of the strip for a new one. They can 
 | ⌘{ / ⌘\| / ⌘} | Align left · centre · right |
 | ⇧⌘E | Extract text from a PDF |
 | ⌃⌘H / ⌃⌘U / ⌃⌘N | Highlight · underline · add a note (PDFs) |
+| ⌥⌘E | Edit the text and pictures of a PDF |
 | ⌘L / ⌘R | Rotate the page left · right (PDFs) |
 | ⌥⇧⌘F | Format JSON |
 

@@ -81,7 +81,7 @@ enum DocumentImporter {
             /// in place rewrites the original file, so the original file is
             /// what has to be kept — `PDFDocument.dataRepresentation()` is
             /// PDFKit's own re-serialisation, not the bytes that came in.
-            case pdf(PDFDocument, Data)
+            case pdf(PDFDocument, Data, password: String)
             case image(ImageDocument)
         }
 
@@ -359,44 +359,17 @@ enum DocumentImporter {
             // base an edit is appended to.
             let data = try Data(contentsOf: url)
             guard let document = PDFDocument(data: data) else { throw ImportError.notText }
-            if document.isLocked, !unlock(document, named: url.lastPathComponent) {
-                throw ImportError.lockedPDF
+            var password = ""
+            if document.isLocked {
+                guard let given = PDFPasswordPrompt.ask(for: url.lastPathComponent, accepting: document.unlock(withPassword:))
+                else { throw ImportError.lockedPDF }
+                password = given
             }
             guard document.pageCount > 0 else { throw ImportError.noTextFound("PDF") }
-            // Unlocking only clears PDFKit's *view* of the document — the bytes
-            // handed on below are still the encrypted ones off disk, and
-            // PDFEditSession refuses to parse those for editing on its own
-            // (`PDFFile.isEncrypted`), so this stays read-only without any
-            // further check here.
-            return Payload(content: .pdf(document, data), language: .pdf, format: .pdf)
+            // Unlocking only clears PDFKit's *view* of the document: the bytes
+            // handed on are still the protected ones, so the password goes too.
+            return Payload(content: .pdf(document, data, password: password), language: .pdf, format: .pdf)
         }
-    }
-
-    /// Prompts for a PDF's password, up to three tries, unlocking `document` in
-    /// place. `false` means the person cancelled or ran out of tries, and the
-    /// caller falls back to treating the file as locked.
-    @MainActor
-    private static func unlock(_ document: PDFDocument, named name: String) -> Bool {
-        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        var wrongPassword = false
-
-        for _ in 0 ..< 3 {
-            let alert = NSAlert()
-            alert.messageText = "“\(name)” is password protected."
-            alert.informativeText = wrongPassword
-                ? "That password didn’t open it. Try again."
-                : "Enter its password to view it. betterTextEdit can’t edit an encrypted PDF, so it opens read-only."
-            alert.addButton(withTitle: "Unlock")
-            alert.addButton(withTitle: "Cancel")
-            field.stringValue = ""
-            alert.accessoryView = field
-            alert.window.initialFirstResponder = field
-
-            guard alert.runModal() == .alertFirstButtonReturn else { return false }
-            if document.unlock(withPassword: field.stringValue) { return true }
-            wrongPassword = true
-        }
-        return false
     }
 
     @MainActor

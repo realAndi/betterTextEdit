@@ -33,6 +33,7 @@ EXEMPT = {
     "PDFExporter.swift",      # draws a new PDF through NSPrintOperation
     "PDFImageExtractor.swift",  # pulls pictures out for the rich-text editor
     "PDFEditSession.swift",   # the view model, which is @MainActor throughout
+    "PDFEditSession+Document.swift",
     "PDFTextRecognizer.swift",  # renders a page and asks Vision what it says
 }
 

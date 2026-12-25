@@ -57,12 +57,17 @@ enum PDFPageOperations {
     /// still points at an object that is still there, which is the difference
     /// between an orphan and a dangling reference.
     static func delete(page index: Int, in file: PDFFile) throws -> Data {
-        var pages = try order(of: file)
-        guard pages.indices.contains(index) else { throw PageError.noSuchPage }
+        try delete(pages: [index], in: file)
+    }
+
+    /// The same for several at once, as one step.
+    static func delete(pages indices: Set<Int>, in file: PDFFile) throws -> Data {
+        let every = try order(of: file)
+        guard !indices.isEmpty, indices.allSatisfy(every.indices.contains) else { throw PageError.noSuchPage }
         // A `/Pages` node with no kids is a document no reader will open, and
         // "delete the last page" is never what anyone meant by it.
-        guard pages.count > 1 else { throw PageError.lastPage }
-        pages.remove(at: index)
+        guard indices.count < every.count else { throw PageError.lastPage }
+        let pages = every.enumerated().filter { !indices.contains($0.offset) }.map(\.element)
 
         var writer = PDFIncrementalWriter(file: file)
         try flatten(pages, under: root(of: file, into: &writer), into: &writer, of: file)
@@ -240,6 +245,25 @@ enum PDFPageOperations {
         pages.insert(writer.add(.dictionary(dictionary)), at: index + 1)
         try flatten(pages, under: root, into: &writer, of: file)
         return try writer.build()
+    }
+
+    // MARK: - Naming pages
+
+    /// The pages a phrase like `1-3, 5` names, in the order it names them and
+    /// counted from zero. `nil` if it names one the document doesn't have, or
+    /// doesn't make sense.
+    static func pages(named phrase: String, of count: Int) -> [Int]? {
+        var pages: [Int] = []
+        for part in phrase.split(whereSeparator: { $0 == "," || $0 == ";" }) {
+            let ends = part.replacingOccurrences(of: "–", with: "-").split(separator: "-", omittingEmptySubsequences: false)
+                .map { Int($0.trimmingCharacters(in: .whitespaces)) }
+            guard let first = ends.first ?? nil, let last = ends.last ?? nil, ends.count <= 2,
+                  (1 ... max(count, 1)).contains(first), (1 ... max(count, 1)).contains(last)
+            else { return nil }
+            // Backwards is allowed, and means backwards.
+            pages += first <= last ? Array(first - 1 ... last - 1) : Array(last - 1 ... first - 1).reversed()
+        }
+        return pages.isEmpty ? nil : pages
     }
 
     // MARK: - The pages as they stand

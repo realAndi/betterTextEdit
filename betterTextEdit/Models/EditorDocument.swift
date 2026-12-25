@@ -411,8 +411,8 @@ final class EditorDocument: ObservableObject, Identifiable {
             // too — saving over it would delete pictures we never even saw.
             url = RichTextWriter.canWrite(source) && !hasUnreadableImages ? source : nil
 
-        case let .pdf(document, data):
-            load(document, data: data, from: source)
+        case let .pdf(document, data, password):
+            load(document, data: data, password: password, from: source)
 
         case let .image(document):
             kind = .image
@@ -589,16 +589,16 @@ final class EditorDocument: ObservableObject, Identifiable {
     ///
     /// `source` is where Save writes back to, and is nil for a document that
     /// has never been anywhere.
-    private func load(_ pdf: PDFDocument, data: Data, from source: URL?) {
+    private func load(_ pdf: PDFDocument, data: Data, password: String = "", from source: URL?) {
         kind = .pdf
         languageOverride = .pdf
         self.pdf = pdf
-        let session = PDFEditSession(data: data, document: pdf)
+        let session = PDFEditSession(data: data, document: pdf, password: password)
         pdfSession = session
         // Whether Save can write back where it came from is the same
         // question as whether the file can be edited at all: a damaged or
         // encrypted PDF is shown, never written over.
-        url = session?.canEdit == true ? source : nil
+        url = session?.canEdit == true || session?.needsOwnerPassword == true ? source : nil
         // The session owns the document once editing starts, and the tab's
         // modified dot has to follow it.
         pdfObserver = session?.objectWillChange.sink { [weak self] in

@@ -84,6 +84,11 @@ struct PDFViewer: View {
     private static let commentsWidth: CGFloat = 264
 
     var body: some View {
+        messages(sheets(documentModes(pageTools(following(layout)))))
+    }
+
+    /// The bars around the page, and the page.
+    private var layout: some View {
         VStack(spacing: 0) {
             if chrome.isFinding {
                 PDFFindBar(chrome: chrome, session: session)
@@ -106,6 +111,20 @@ struct PDFViewer: View {
             if chrome.isCropping {
                 Divider()
                 PDFCropBar(session: session, chrome: chrome)
+                    .frame(height: Self.stripHeight)
+            } else if let tool = chrome.tool {
+                Divider()
+                Group {
+                    if tool == .redact {
+                        PDFRedactBar(session: session, chrome: chrome)
+                    } else {
+                        PDFDrawBar(chrome: chrome)
+                    }
+                }
+                .frame(height: Self.stripHeight)
+            } else if session.isEditing, chrome.selectedPicture != nil {
+                Divider()
+                PDFPictureBar(session: session, chrome: chrome)
                     .frame(height: Self.stripHeight)
             } else if chrome.isFillingForm {
                 Divider()
@@ -132,6 +151,11 @@ struct PDFViewer: View {
             Divider()
             controls
         }
+    }
+
+    /// Keeps the controls in step with the page and the document.
+    private func following(_ content: some View) -> some View {
+        content
         .onChange(of: session.pageIndex, initial: true) { _, index in
             pageField = String(index + 1)
         }
@@ -139,7 +163,32 @@ struct PDFViewer: View {
             // The tool belongs to Edit Text. Leaving that mode puts it away,
             // rather than leaving it armed for whenever the mode comes back.
             if !editing { chrome.isAddingText = false }
+            chrome.selectedPicture = nil
+            if editing { chrome.tool = nil }
         }
+        .onChange(of: session.pageIndex) { _, _ in chrome.selectedPicture = nil }
+        .onChange(of: session.selection?.id) { _, id in if id != nil { chrome.selectedPicture = nil } }
+        .onChange(of: chrome.selectedPicture) { _, picked in
+            guard picked != nil else { return }
+            chrome.commitOpenEdit()
+            session.selection = nil
+        }
+        // A tool that takes every drag leaves no room for anything else that
+        // wants one.
+        .onChange(of: chrome.tool) { _, tool in
+            guard tool != nil else { return }
+            chrome.commitOpenEdit()
+            session.isEditing = false
+            chrome.isPlacingNote = false
+            chrome.isCropping = false
+            chrome.isFilling = false
+            chrome.isFillingForm = false
+        }
+    }
+
+    /// Picking up one tool puts the others down: they all want the same click.
+    private func pageTools(_ content: some View) -> some View {
+        content
         // The three tools wait for the same click on the same page, so arming
         // any of them has to put the others away.
         .onChange(of: chrome.isAddingText) { _, adding in
@@ -151,6 +200,7 @@ struct PDFViewer: View {
         }
         .onChange(of: chrome.isPlacingNote) { _, placing in
             if placing {
+                chrome.tool = nil
                 chrome.isAddingText = false
                 chrome.isCropping = false
                 chrome.isFilling = false
@@ -169,7 +219,13 @@ struct PDFViewer: View {
             chrome.isPlacingNote = false
             chrome.isCropping = false
             chrome.isFillingForm = false
+            chrome.tool = nil
         }
+    }
+
+    /// The same, for the modes that take over the whole page.
+    private func documentModes(_ content: some View) -> some View {
+        content
         // A mode of the document's own rather than one of the page: what it
         // arms is the boxes the file already carries. It puts every other tool
         // away for the same reason they put each other away — the click on the
@@ -183,6 +239,7 @@ struct PDFViewer: View {
             chrome.isPlacingNote = false
             chrome.isCropping = false
             chrome.isFilling = false
+            chrome.tool = nil
             // A paragraph left open is written out before the page under it
             // stops offering paragraphs, the same rule a crop follows.
             chrome.commitOpenEdit()
@@ -194,14 +251,30 @@ struct PDFViewer: View {
             chrome.isPlacingNote = false
             chrome.isFilling = false
             chrome.isFillingForm = false
+            chrome.tool = nil
             // A paragraph left open is written out before the file it was read
             // from is replaced, which is the rule every page operation
             // follows — and the page under a crop is not one to be typing on.
             chrome.commitOpenEdit()
             session.selection = nil
         }
+    }
+
+    /// The sheets, and the menu commands that open them.
+    private func sheets(_ content: some View) -> some View {
+        content
         .sheet(isPresented: $isShowingBoxes) {
             PDFPageBoxes(session: session, chrome: chrome)
+        }
+        .sheet(item: $chrome.sheet) { sheet in
+            switch sheet {
+            case .compress: PDFCompressSheet(session: session)
+            case .passwords: PDFPasswordSheet(session: session)
+            case .hidden: PDFHiddenSheet(session: session)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pdfCommand)) { note in
+            if let command = note.object as? PDFCommand { perform(command) }
         }
         .sheet(isPresented: $isShowingSpace) {
             PDFSpaceSheet(session: session)
@@ -215,6 +288,11 @@ struct PDFViewer: View {
         .sheet(isPresented: $chrome.isWatermarking) {
             PDFWatermarkSheet(session: session, chrome: chrome)
         }
+    }
+
+    /// What an edit has to say for itself, and the View menu's zoom.
+    private func messages(_ content: some View) -> some View {
+        content
         .alert(
             "That edit couldn’t be made.",
             isPresented: Binding(
@@ -282,7 +360,7 @@ struct PDFViewer: View {
         }
         return session.blocks.isEmpty
             ? "No editable text on this page. Scanned pages and text with no character mapping can’t be retyped."
-            : "Click any highlighted paragraph to edit it on the page, or drag one to move it. It rewraps as you type."
+            : "Click a paragraph to edit it, or drag one to move it. Click a picture to move, resize or replace it."
     }
 
     /// Whether a sidebar is worth the width it takes.
@@ -377,6 +455,8 @@ struct PDFViewer: View {
                 }
             }
 
+            documentMenu
+
             pageMenu
 
             markupMenu
@@ -384,11 +464,11 @@ struct PDFViewer: View {
             Divider().frame(height: 16)
 
             Toggle(isOn: $session.isEditing) {
-                Label("Edit Text", systemImage: "character.cursor.ibeam")
+                Label("Edit", systemImage: "character.cursor.ibeam")
             }
             .toggleStyle(.button)
             .disabled(!session.canEdit)
-            .help(session.blockedReason ?? "Retype the text on the page")
+            .help(session.blockedReason ?? "Retype the text on the page, and move or replace its pictures")
 
             // Not while a form is being filled in: the mode's own bar carries
             // the same tool, and two controls for one armed tool is one too
@@ -452,6 +532,9 @@ struct PDFViewer: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(reason)
+                if session.needsOwnerPassword {
+                    Button("Unlock…", action: unlock)
+                }
             }
 
             // Recognition is the one edit here that takes long enough to need
@@ -583,6 +666,117 @@ struct PDFViewer: View {
                 + "or make its marks and fields part of the paper")
     }
 
+    /// What can be done to the document as a whole.
+    private var documentMenu: some View {
+        Menu {
+            Group {
+                Button("Insert Pages from File…") { perform(.insertPages) }
+                    .disabled(!session.canEdit)
+                Button("Extract Pages…") { perform(.extractPages) }
+                Button("Delete Pages…") { perform(.deletePages) }
+                    .disabled(!session.canEdit || session.document.pageCount < 2)
+                Button("Split into Files…") { perform(.splitPages) }
+                    .disabled(session.document.pageCount < 2)
+            }
+            Divider()
+            Group {
+                Button("Redact…") { perform(.redact) }
+                Button("Redact Selected Text…") { perform(.redactSelection) }
+                    .disabled(!chrome.hasSelection)
+                Button("Remove Hidden Information…") { perform(.removeHidden) }
+                Divider()
+                Button("Reduce File Size…") { perform(.compress) }
+                Button("Password…") { perform(.passwords) }
+            }
+            .disabled(!session.canEdit || session.isBusy)
+        } label: {
+            Text("Document")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Trade pages with other files, redact, reduce the size, or set a password")
+    }
+
+    private func perform(_ command: PDFCommand) {
+        switch command {
+        case .extractPages: return extract()
+        case .splitPages: return split()
+        default: break
+        }
+        guard session.canEdit, !session.isBusy else { return }
+        // Anything being typed goes into the file first, since most of these
+        // replace it.
+        chrome.commitOpenEdit()
+        switch command {
+        case .insertPages: insertPages()
+        case .deletePages: deletePages()
+        case .rotateLeft: actions.rotate(session.pageIndex, by: -90)
+        case .rotateRight: actions.rotate(session.pageIndex, by: 90)
+        case .highlight: mark(as: .highlight)
+        case .underline: mark(as: .underline)
+        case .strikeOut: mark(as: .strikeOut)
+        case .note: chrome.isPlacingNote = true
+        case let .draw(tool): chrome.tool = tool
+        case .edit: session.isEditing.toggle()
+        case .fillAndSign: chrome.isFilling.toggle()
+        case .makeSearchable: if session.canMakeSearchable { makeSearchable() }
+        case .redact: chrome.tool = .redact
+        case .redactSelection:
+            let areas = chrome.pdfView?.currentSelection.map(session.boxes(of:)) ?? [:]
+            chrome.tool = .redact
+            chrome.markForRedaction(areas)
+            chrome.pdfView?.clearSelection()
+        case .compress: chrome.sheet = .compress
+        case .passwords: chrome.sheet = .passwords
+        case .removeHidden: chrome.sheet = .hidden
+        case .extractPages, .splitPages: break
+        }
+    }
+
+    private func insertPages() {
+        let panel = NSOpenPanel()
+        panel.title = "Insert Pages"
+        panel.message = "Choose PDFs or pictures to put in after page \(session.pageIndex + 1)."
+        panel.prompt = "Insert"
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.pdf, .image]
+        guard panel.runModal() == .OK else { return }
+        session.insertPages(from: panel.urls, after: session.pageIndex)
+    }
+
+    /// Some of the pages as a document of their own, in a new tab.
+    private func extract() {
+        guard let pages = PDFPagePrompt.ask(
+            "Extract which pages?", "They open as a new document. This one isn’t changed.", button: "Extract",
+            page: session.pageIndex, of: session.document.pageCount
+        ), let data = session.extract(pages) else { return }
+        AppModel.shared.openExtracted(data)
+    }
+
+    private func deletePages() {
+        let count = session.document.pageCount
+        guard count > 1, let pages = PDFPagePrompt.ask(
+            "Delete which pages?", "You can undo this.", button: "Delete", page: session.pageIndex, of: count
+        ) else { return }
+        guard Set(pages).count < count else {
+            session.errorMessage = "A PDF has to have at least one page."
+            return
+        }
+        session.deletePages(Set(pages))
+    }
+
+    private func split() {
+        AppModel.shared.splitPDF(session)
+    }
+
+    private func unlock() {
+        let name = AppModel.shared.selectedDocument?.displayName ?? "This PDF"
+        _ = PDFPasswordPrompt.ask(
+            for: name, saying: "Enter its owner password to make changes.", accepting: session.unlock(withOwnerPassword:)
+        )
+    }
+
     /// What can be marked *on* the page rather than changed on it.
     ///
     /// The three text markups act on whatever is selected, which is why they
@@ -614,6 +808,9 @@ struct PDFViewer: View {
             Divider()
 
             Toggle("Add Note", isOn: $chrome.isPlacingNote)
+            Button("Draw") { chrome.tool = .pen }
+            Button("Rectangle") { chrome.tool = .rectangle }
+            Button("Oval") { chrome.tool = .oval }
         } label: {
             Text("Markup")
         }
@@ -869,6 +1066,23 @@ final class PDFChromeState: ObservableObject {
             cropRect = nil
         }
     }
+
+    /// The pen, shape or redaction marker in hand, if any.
+    @Published var tool: PDFTool? {
+        didSet {
+            guard tool != oldValue else { return }
+            // Marks nobody acted on go with the tool that made them.
+            if oldValue == .redact { redactions = [:] }
+        }
+    }
+
+    /// What's marked to be redacted, by page, in each page's own coordinates.
+    @Published var redactions: [Int: [CGRect]] = [:]
+    @Published var penColor = PDFColor(red: 0.86, green: 0.15, blue: 0.13)
+    @Published var penWidth: CGFloat = 2
+    /// Which of the pictures on the page in view is picked.
+    @Published var selectedPicture: Int?
+    @Published var sheet: PDFSheet?
 
     /// The crop as drawn, in the page's own coordinates — which is where it
     /// has to be kept for it to stay over the same part of the paper through a
@@ -1732,7 +1946,10 @@ private struct PDFPageBoxes: View {
 private struct PDFCanvas: NSViewRepresentable {
     @ObservedObject var session: PDFEditSession
     let edit: PDFInlineEditState
-    let chrome: PDFChromeState
+    /// Observed rather than merely held: what's marked, drawn with or picked
+    /// changes here and nowhere else, and nothing about this view's own values
+    /// would say so.
+    @ObservedObject var chrome: PDFChromeState
     @Binding var zoom: Double
     @Binding var scale: Double
 
@@ -1779,6 +1996,15 @@ private struct PDFCanvas: NSViewRepresentable {
         }
         canvas.overlay.onReframe = { [weak coordinator = context.coordinator] id, frame in
             coordinator?.reframe(block: id, to: frame)
+        }
+        canvas.overlay.onTool = { [weak coordinator = context.coordinator] page, tool, box in
+            coordinator?.used(tool, on: page, box: box)
+        }
+        canvas.overlay.onStroke = { [weak coordinator = context.coordinator] page, points in
+            coordinator?.drew(points, on: page)
+        }
+        canvas.overlay.onPicture = { [weak coordinator = context.coordinator] event in
+            coordinator?.picture(event)
         }
         context.coordinator.canvas = canvas
         canvas.chrome = chrome
@@ -1862,9 +2088,15 @@ private struct PDFCanvas: NSViewRepresentable {
             canvas.closeFormEditor()
 
             let previous = view.currentDestination
+            // Read before the document goes in: a view given a new one says
+            // it's on the first page of it, and that must not be taken for the
+            // reader having gone there.
+            let index = session.pageIndex
+            context.coordinator.isReplacingDocument = true
+            defer { context.coordinator.isReplacingDocument = false }
             view.document = session.document
             canvas.lockFormWidgets()
-            if let page = session.document.page(at: session.pageIndex) {
+            if let page = session.document.page(at: index) {
                 if let previous {
                     view.go(to: PDFDestination(page: page, at: previous.point))
                 } else {
@@ -1878,7 +2110,16 @@ private struct PDFCanvas: NSViewRepresentable {
         // The note, crop and mark tools have nothing to do with retyping, so
         // they take the overlay's clicks whether or not Edit Text is on.
         canvas.overlay.isActive = session.isEditing || chrome.isPlacingNote
-            || chrome.isCropping || chrome.isFilling || chrome.isFillingForm
+            || chrome.isCropping || chrome.isFilling || chrome.isFillingForm || chrome.tool != nil
+        canvas.overlay.tool = chrome.tool
+        canvas.overlay.toolColor = NSColor(
+            srgbRed: chrome.penColor.red, green: chrome.penColor.green, blue: chrome.penColor.blue, alpha: 1
+        )
+        canvas.overlay.toolWidth = chrome.penWidth
+        canvas.overlay.redactions = chrome.redactions
+        canvas.overlay.pictures = session.isEditing && !chrome.isAddingText && !chrome.isFilling && !chrome.isFillingForm
+            && !chrome.isCropping ? session.pictures(onPage: session.pageIndex) : []
+        canvas.overlay.selectedPicture = chrome.selectedPicture
         canvas.overlay.isPlacingText = session.isEditing && chrome.isAddingText
         canvas.overlay.isPlacingNote = chrome.isPlacingNote
         canvas.overlay.isCropping = chrome.isCropping
@@ -1936,6 +2177,7 @@ private struct PDFCanvas: NSViewRepresentable {
         var zoom: Binding<Double>
         var scale: Binding<Double>
         weak var canvas: PDFEditingCanvas?
+        var isReplacingDocument = false
 
         init(
             session: PDFEditSession,
@@ -2021,6 +2263,7 @@ private struct PDFCanvas: NSViewRepresentable {
             chrome.isPlacingNote = false
             chrome.isCropping = false
             chrome.isFillingForm = false
+            chrome.tool = nil
             guard chrome.isFilling, chrome.isAddingText || chrome.signatureToPlace != nil else {
                 chrome.isAddingText = false
                 chrome.isFilling = false
@@ -2028,6 +2271,40 @@ private struct PDFCanvas: NSViewRepresentable {
             }
             chrome.isAddingText = false
             chrome.signatureToPlace = nil
+        }
+
+        /// A box drawn with a tool, or a click with one. Every tool here stays
+        /// in hand: nobody draws one box and is done.
+        @MainActor
+        func used(_ tool: PDFTool, on page: Int, box: CGRect) {
+            let isClick = box.width < 2 && box.height < 2
+            switch tool {
+            case .redact:
+                if isClick { chrome.unmark(at: box.origin, on: page) } else { chrome.markForRedaction([page: [box]]) }
+            case .rectangle, .oval:
+                guard !isClick else { return }
+                session.addShape(tool == .oval ? .circle : .square, in: box, on: page, color: chrome.penColor, width: chrome.penWidth)
+            case .pen: break
+            }
+        }
+
+        @MainActor
+        func drew(_ points: [CGPoint], on page: Int) {
+            session.addInk([points], on: page, color: chrome.penColor, width: chrome.penWidth)
+        }
+
+        @MainActor
+        func picture(_ event: PDFRunOverlayView.PictureEvent) {
+            switch event {
+            case let .picked(id):
+                canvas?.commitEditing()
+                chrome.selectedPicture = id
+            case let .moved(id, frame):
+                guard let picture = session.pictures(onPage: session.pageIndex).first(where: { $0.id == id }) else { return }
+                session.movePicture(picture, to: frame, on: session.pageIndex)
+                chrome.selectedPicture = id
+            case .deleted: chrome.deletePicture(in: session)
+            }
         }
 
         /// A click that placed a mark. The tool stays armed, so the click after
@@ -2133,7 +2410,7 @@ private struct PDFCanvas: NSViewRepresentable {
 
         @MainActor
         @objc func pageChanged(_ note: Notification) {
-            guard let view = note.object as? PDFView,
+            guard !isReplacingDocument, let view = note.object as? PDFView,
                   let page = view.currentPage,
                   let index = view.document?.index(for: page)
             else { return }
@@ -2733,7 +3010,7 @@ final class PDFEditingCanvas: NSView {
         // before writing anything of its own. Spending it here instead would
         // leave a lit button and a crosshair promising something that never
         // appears.
-        if overlay.isPlacingText || overlay.isCropping || overlay.markToPlace != nil
+        if overlay.isPlacingText || overlay.isCropping || overlay.tool != nil || overlay.markToPlace != nil
             || overlay.signature != nil {
             return event
         }
@@ -3300,6 +3577,65 @@ final class PDFRunOverlayView: NSView {
         }
     }
 
+    /// The pen, shape or marker every drag belongs to while it's in hand.
+    var tool: PDFTool? {
+        didSet {
+            guard tool != oldValue else { return }
+            stroke = []
+            toolChanged()
+        }
+    }
+
+    var toolColor = NSColor.systemRed
+    /// In points on the page.
+    var toolWidth: CGFloat = 2
+    var redactions: [Int: [CGRect]] = [:]
+    /// The line being drawn, in this view's coordinates.
+    private var stroke: [NSPoint] = []
+
+    enum PictureEvent {
+        case picked(Int?)
+        case moved(Int, CGRect)
+        case deleted
+    }
+
+    /// The pictures on the page in view that can be moved, while it's being
+    /// edited.
+    var pictures: [PDFImagePlacer.Placement] = []
+    var selectedPicture: Int? {
+        didSet {
+            guard selectedPicture != oldValue else { return }
+            pictureDrag = nil
+            if selectedPicture != nil || isArmed { watchForEscape() } else { stopWatchingForEscape() }
+        }
+    }
+
+    /// A press on a picture, by its middle or one of its corners.
+    private struct PictureDrag {
+        let id: Int
+        /// The corner that has to stay where it is, or `nil` for a move.
+        let anchor: NSPoint?
+        let box: NSRect
+        let from: NSPoint
+        var to: NSPoint
+        var isStretching = false
+        var travelled: Bool { hypot(to.x - from.x, to.y - from.y) > PDFRunOverlayView.dragSlop }
+
+        /// Where it would land.
+        var target: NSRect {
+            guard let anchor else { return box.offsetBy(dx: to.x - from.x, dy: to.y - from.y) }
+            var width = to.x - anchor.x, height = to.y - anchor.y
+            if !isStretching, box.width > 0, box.height > 0 {
+                let scale = max(abs(width) / box.width, abs(height) / box.height)
+                width = (width < 0 ? -1 : 1) * box.width * scale
+                height = (height < 0 ? -1 : 1) * box.height * scale
+            }
+            return NSRect(x: anchor.x, y: anchor.y, width: width, height: height).standardized
+        }
+    }
+
+    private var pictureDrag: PictureDrag?
+
     /// The mark a click on the page leaves, or nil where a click goes on
     /// meaning whatever it otherwise means.
     ///
@@ -3334,7 +3670,7 @@ final class PDFRunOverlayView: NSView {
     /// is the whole of what Escape is being watched for.
     private var isArmed: Bool {
         isPlacingText || isPlacingNote || isCropping || markToPlace != nil || signature != nil
-            || isFillingForm
+            || isFillingForm || tool != nil
     }
 
     /// One tool armed or put away. Whatever was half-done under the pointer
@@ -3377,6 +3713,12 @@ final class PDFRunOverlayView: NSView {
     var onDisarm: (() -> Void)?
     /// Called with a paragraph and the frame a finished drag put it in.
     var onReframe: ((UUID, PDFTextFrame) -> Void)?
+    /// Called with the page index, the tool, and the box drawn with it — of no
+    /// size, for a click.
+    var onTool: ((Int, PDFTool, CGRect) -> Void)?
+    /// Called with the page index and a line drawn on it.
+    var onStroke: ((Int, [CGPoint]) -> Void)?
+    var onPicture: ((PictureEvent) -> Void)?
 
     private var hovered: UUID?
     private var tracking: NSTrackingArea?
@@ -3459,7 +3801,14 @@ final class PDFRunOverlayView: NSView {
             return
         }
 
-        if isPlacingText || isCropping {
+        if tool == .pen {
+            guard let box = pageBox(), box.contains(local) else { return }
+            stroke = [local]
+            needsDisplay = true
+            return
+        }
+
+        if isPlacingText || isCropping || tool != nil {
             // Only over the page in view. A point in the grey resolves to the
             // nearest page, and a box half off the paper is not a box anyone
             // drew on purpose.
@@ -3510,6 +3859,12 @@ final class PDFRunOverlayView: NSView {
             return
         }
 
+        // A picked picture's corners come before the words under them.
+        if let held = corner(at: local) {
+            pictureDrag = held
+            return
+        }
+
         // A press on a paragraph is not a pick yet. The same press moves the
         // paragraph if the pointer travels, and only one that stays put opens
         // it for typing — so the pick waits for the mouse to come up.
@@ -3517,6 +3872,12 @@ final class PDFRunOverlayView: NSView {
             drag = Drag(block: block, grip: .body, from: local, to: local)
             return
         }
+
+        if let (picture, box) = picture(at: local) {
+            pictureDrag = PictureDrag(id: picture.id, anchor: nil, box: box, from: local, to: local)
+            return
+        }
+        if selectedPicture != nil { onPicture?(.picked(nil)) }
 
         pick(at: local, in: pdfView)
     }
@@ -3537,6 +3898,17 @@ final class PDFRunOverlayView: NSView {
             needsDisplay = true
             return
         }
+        if !stroke.isEmpty {
+            if let box = pageBox() { stroke.append(Self.held(local, inside: box)) }
+            needsDisplay = true
+            return
+        }
+        if pictureDrag != nil {
+            pictureDrag?.to = local
+            pictureDrag?.isStretching = event.modifierFlags.contains(.shift)
+            needsDisplay = true
+            return
+        }
 
         guard var moving = drag else { return }
         moving.to = local
@@ -3551,6 +3923,20 @@ final class PDFRunOverlayView: NSView {
     override func mouseUp(with event: NSEvent) {
         if let drawn = marquee {
             finishMarquee(drawn)
+            return
+        }
+        if !stroke.isEmpty {
+            finishStroke()
+            return
+        }
+        if let held = pictureDrag {
+            pictureDrag = nil
+            needsDisplay = true
+            guard held.travelled, let frame = pageRect(held.target) else {
+                onPicture?(.picked(held.id))
+                return
+            }
+            onPicture?(.moved(held.id, frame))
             return
         }
 
@@ -3590,6 +3976,11 @@ final class PDFRunOverlayView: NSView {
             width: abs(to.x - from.x), height: abs(to.y - from.y)
         )
 
+        if let tool {
+            onTool?(pageIndex, tool, area)
+            return
+        }
+
         guard !isCropping else {
             // A crop of no size is a click, and a click crops nothing — where
             // a box of no size is a perfectly good place to start typing.
@@ -3600,6 +3991,100 @@ final class PDFRunOverlayView: NSView {
 
         isPlacingText = false
         onFrame?(pageIndex, area)
+    }
+
+    private func finishStroke() {
+        let points = stroke
+        stroke = []
+        needsDisplay = true
+        guard let pdfView, let page = pdfView.document?.page(at: pageIndex), points.count > 1 else { return }
+        onStroke?(pageIndex, points.map { pageSpace($0, on: page, in: pdfView) })
+    }
+
+    // MARK: Pictures
+
+    /// The corners of the picked picture, and for each the one across from it.
+    private func corners(of box: NSRect) -> [(grip: NSRect, anchor: NSPoint)] {
+        let size = Self.handleSize
+        let points = [
+            NSPoint(x: box.minX, y: box.minY), NSPoint(x: box.maxX, y: box.minY),
+            NSPoint(x: box.maxX, y: box.maxY), NSPoint(x: box.minX, y: box.maxY),
+        ]
+        return points.indices.map { index in
+            (NSRect(x: points[index].x - size / 2, y: points[index].y - size / 2, width: size, height: size), points[(index + 2) % 4])
+        }
+    }
+
+    private var pickedBox: NSRect? {
+        pictures.first { $0.id == selectedPicture }.flatMap { viewRect($0.frame) }
+    }
+
+    private func corner(at point: NSPoint) -> PictureDrag? {
+        guard let selectedPicture, let box = pickedBox,
+              let hit = corners(of: box).first(where: { $0.grip.insetBy(dx: -4, dy: -4).contains(point) })
+        else { return nil }
+        return PictureDrag(id: selectedPicture, anchor: hit.anchor, box: box, from: point, to: point)
+    }
+
+    /// The one under a point, and the last drawn where there are several, since
+    /// that's the one on top.
+    private func picture(at point: NSPoint) -> (PDFImagePlacer.Placement, NSRect)? {
+        for picture in pictures.reversed() {
+            if let box = viewRect(picture.frame), box.contains(point) { return (picture, box) }
+        }
+        return nil
+    }
+
+    /// A rectangle of this view in the page's own coordinates.
+    private func pageRect(_ box: NSRect) -> CGRect? {
+        guard let pdfView, let page = pdfView.document?.page(at: pageIndex) else { return nil }
+        let from = pageSpace(NSPoint(x: box.minX, y: box.minY), on: page, in: pdfView)
+        let to = pageSpace(NSPoint(x: box.maxX, y: box.maxY), on: page, in: pdfView)
+        return CGRect(x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y).standardized
+    }
+
+    private func drawPictures() {
+        for picture in pictures {
+            guard var box = viewRect(picture.frame) else { continue }
+            let isPicked = picture.id == selectedPicture
+            if let held = pictureDrag, held.id == picture.id, held.travelled { box = held.target }
+            let edge = NSBezierPath(rect: box)
+            NSColor.controlAccentColor.withAlphaComponent(isPicked ? 0.9 : 0.35).setStroke()
+            edge.lineWidth = isPicked ? 1.5 : 1
+            if !isPicked { edge.setLineDash([4, 3], count: 2, phase: 0) }
+            edge.stroke()
+            guard isPicked else { continue }
+            for corner in corners(of: box) {
+                let grip = NSBezierPath(ovalIn: corner.grip)
+                NSColor.white.setFill()
+                grip.fill()
+                NSColor.controlAccentColor.setStroke()
+                grip.stroke()
+            }
+        }
+    }
+
+    /// What's marked to go: dark enough to see, and clear enough to see
+    /// through until it's gone.
+    private func drawTool() {
+        for area in redactions[pageIndex] ?? [] {
+            guard let box = viewRect(area) else { continue }
+            NSColor.black.withAlphaComponent(0.45).setFill()
+            box.fill()
+            NSColor.systemRed.setStroke()
+            let edge = NSBezierPath(rect: box)
+            edge.lineWidth = 1.5
+            edge.stroke()
+        }
+        guard stroke.count > 1 else { return }
+        let line = NSBezierPath()
+        line.move(to: stroke[0])
+        for point in stroke.dropFirst() { line.line(to: point) }
+        line.lineWidth = toolWidth * (pdfView?.scaleFactor ?? 1)
+        line.lineCapStyle = .round
+        line.lineJoinStyle = .round
+        toolColor.setStroke()
+        line.stroke()
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -3662,7 +4147,10 @@ final class PDFRunOverlayView: NSView {
         let wanted: NSCursor = switch grip(at: point) {
         case .leftEdge?, .rightEdge?: .resizeLeftRight
         case .body?: .openHand
-        case nil: pageBox()?.contains(point) == true ? .iBeam : .arrow
+        case nil:
+            if corner(at: point) != nil { .crosshair }
+            else if block(at: point) == nil, picture(at: point) != nil { .openHand }
+            else { pageBox()?.contains(point) == true ? .iBeam : .arrow }
         }
         guard wanted !== pointer else { return }
         pointer = wanted
@@ -3706,9 +4194,20 @@ final class PDFRunOverlayView: NSView {
             // This window's Escape only. A local monitor sees the whole
             // application, and a tool armed here must not be why a find bar in
             // another window has stopped closing.
-            guard let self, isArmed, let window, event.window == window,
-                  event.charactersIgnoringModifiers == "\u{1b}"
-            else { return event }
+            guard let self, let window, event.window == window else { return event }
+            if selectedPicture != nil, !isArmed, !(window.firstResponder is NSText) {
+                switch event.keyCode {
+                case 51, 117: onPicture?(.deleted); return nil
+                case 53: onPicture?(.picked(nil)); return nil
+                default: return event
+                }
+            }
+            guard isArmed, event.charactersIgnoringModifiers == "\u{1b}" else { return event }
+            if !stroke.isEmpty {
+                stroke = []
+                needsDisplay = true
+                return nil
+            }
             // A form field open for typing wants Escape for abandoning what is
             // in it, the same way the field over a paragraph does — and unlike
             // every other tool here, this mode is still armed while that field
@@ -3995,7 +4494,9 @@ final class PDFRunOverlayView: NSView {
             rounded.stroke()
         }
 
+        drawPictures()
         drawFormFields()
+        drawTool()
         drawCrop(over: page)
         drawSignature()
         drawSelectionFrame()
