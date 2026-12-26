@@ -1,13 +1,20 @@
 import AppKit
+import Combine
 import Foundation
+import PDFKit
 import UniformTypeIdentifiers
 
 @MainActor
 final class AppModel: ObservableObject {
     static let shared = AppModel()
 
-    @Published private(set) var documents: [EditorDocument] = []
-    @Published var selectedID: UUID?
+    @Published private(set) var documents: [EditorDocument] = [] {
+        didSet { watchSelection() }
+    }
+
+    @Published var selectedID: UUID? {
+        didSet { watchSelection() }
+    }
 
     /// True from launch until the app has settled its opening documents — either
     /// a file handed over by Finder has started loading, or the blank starter
@@ -40,6 +47,7 @@ final class AppModel: ObservableObject {
 
     private static let sidebarRootKey = "sidebar.root"
     private var untitledCounter = 1
+    private var scanCounter = 1
 
     private init() {
         if let path = UserDefaults.standard.string(forKey: Self.sidebarRootKey) {
@@ -92,6 +100,74 @@ final class AppModel: ObservableObject {
         documents.contains(where: \.isModified)
     }
 
+    // MARK: - What the selection is
+
+    /// Everything the menu bar and the window frame need to know about the tab
+    /// on screen, gathered into one value.
+    ///
+    /// The menus can't read it off `selectedDocument` and be right: `kind`,
+    /// `language` and the rest are published by `EditorDocument`, and a
+    /// `Commands` struct that observes only the model never hears them — which
+    /// is why picking Markdown by hand used to leave View ▸ Preview greyed out
+    /// until something unrelated republished the model. Forwarding the
+    /// document's every change into the model would fix that and re-render the
+    /// whole window on every keystroke; forwarding this instead re-renders only
+    /// when one of the answers actually changes.
+    struct SelectionState: Equatable {
+        var kind: EditorDocument.Kind?
+        var language: FileLanguage?
+        var supportsPreview = false
+        var canBeSaved = false
+        var isModified = false
+        var isSVG = false
+    }
+
+    @Published private(set) var selection = SelectionState()
+
+    /// Watches whichever document is selected, so the menus and the window's
+    /// edited dot follow it. Re-subscribed whenever the selection — or the list
+    /// it points into — changes, because a subscription to the document that
+    /// *was* selected says nothing about the one that is.
+    private var selectionObserver: AnyCancellable?
+    /// Set while a refresh is already on its way, so a burst of changes to one
+    /// document costs one recalculation rather than one each.
+    private var isSelectionRefreshScheduled = false
+
+    private func watchSelection() {
+        selectionObserver = selectedDocument?.objectWillChange.sink { [weak self] in
+            // `objectWillChange` fires before the new value lands, so reading
+            // the document here would answer with the state being replaced.
+            self?.scheduleSelectionRefresh()
+        }
+        refreshSelectionState()
+    }
+
+    private func scheduleSelectionRefresh() {
+        guard !isSelectionRefreshScheduled else { return }
+        isSelectionRefreshScheduled = true
+        Task { @MainActor [weak self] in
+            self?.isSelectionRefreshScheduled = false
+            self?.refreshSelectionState()
+        }
+    }
+
+    private func refreshSelectionState() {
+        let document = selectedDocument
+        let state = SelectionState(
+            kind: document?.kind,
+            language: document?.language,
+            supportsPreview: document?.supportsPreview == true,
+            canBeSaved: document?.canBeSaved == true,
+            isModified: document?.isModified == true,
+            isSVG: document?.isSVG == true
+        )
+        // Only when something moved: this runs on every keystroke, and
+        // republishing an unchanged answer would rebuild the menu bar and the
+        // window chrome for each one.
+        guard state != selection else { return }
+        selection = state
+    }
+
     // MARK: - Opening
 
     func newDocument() {
@@ -116,11 +192,28 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Opens a file picked from the recents, which is the one place a file can
+    /// be chosen without having just been seen in a panel — so it is also the
+    /// one place it may have gone since. Saying so beats opening a tab that
+    /// only reports the failure once it's there.
+    func openRecent(_ url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            RecentDocuments.shared.forget(url)
+            showError(
+                title: "“\(url.lastPathComponent)” couldn’t be opened.",
+                message: "It has been moved, renamed, or deleted since it was last opened."
+            )
+            return
+        }
+        open(url)
+    }
+
     func open(_ url: URL) {
         // Opening anything settles the launch: a document is on its way in.
         isLaunching = false
         let target = url.standardizedFileURL
         if let existing = documents.first(where: { ($0.url ?? $0.sourceURL)?.standardizedFileURL == target }) {
+            RecentDocuments.shared.note(url)
             selectedID = existing.id
             return
         }
@@ -142,6 +235,9 @@ final class AppModel: ObservableObject {
                 guard documents.contains(where: { $0.id == placeholder.id }) else { return }
                 placeholder.apply(payload, from: url)
                 placeholder.isLoading = false
+                // Only now, once it has actually opened. A file that couldn't
+                // be read is not somewhere worth offering to go back to.
+                RecentDocuments.shared.note(url)
                 // Loading is what settles a document's kind and language, and
                 // the menu bar and toolbar key off both — so republish.
                 objectWillChange.send()
@@ -150,6 +246,43 @@ final class AppModel: ObservableObject {
                 placeholder.errorMessage = message(for: error)
             }
         }
+    }
+
+    /// Brings back text the last session never got to save. Called once, as the
+    /// app comes up.
+    func restoreDrafts() {
+        for draft in DraftStore.standard.all() {
+            guard let document = EditorDocument.restored(from: draft) else {
+                DraftStore.standard.enqueue(.remove(draft.id))
+                continue
+            }
+            add(document)
+        }
+    }
+
+    /// Reads a formatted document or a PDF again, in a tab that takes the old
+    /// one's place. Text catches up where it stands instead — see
+    /// `EditorDocument.revertToDisk()`.
+    func reloadFromDisk(_ document: EditorDocument) {
+        guard document.kind != .plain else { return document.revertToDisk() }
+        guard let url = document.url, let index = documents.firstIndex(where: { $0.id == document.id }) else { return }
+        documents.remove(at: index)
+        open(url)
+        if let opened = documents.popLast() { documents.insert(opened, at: index) }
+    }
+
+    /// Asks before a save goes over changes made by something else.
+    func confirmOverwriting(_ document: EditorDocument, at url: URL) -> Bool {
+        guard url.standardizedFileURL == document.url?.standardizedFileURL, document.wouldOverwriteChanges() else {
+            return true
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "“\(document.displayName)” has been changed by another app."
+        alert.informativeText = "Saving will replace those changes with yours. To keep both, cancel and use Save As."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Save Anyway")
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     func add(_ document: EditorDocument) {
@@ -163,6 +296,130 @@ final class AppModel: ObservableObject {
     /// to appear from then on — including the moment the last tab is closed.
     func markLaunchSettled() {
         isLaunching = false
+    }
+
+    // MARK: - Scanning
+
+    /// The captured pages waiting to be looked over, while the review sheet is
+    /// open.
+    ///
+    /// Held by the window rather than by a document, because what the sheet
+    /// produces *is* a document and there is none to hang it off until the
+    /// pages have been made into one.
+    @Published var scan: ScanImportModel?
+
+    /// Pictures already on disk, straight into the review sheet.
+    func newPDFFromImages() {
+        let panel = NSOpenPanel()
+        panel.title = "New PDF from Images"
+        panel.message = "Choose the pictures to make a PDF from. "
+            + "They go in the order they’re listed here, one to a page."
+        panel.prompt = "Open"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.image]
+
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        let model = ScanImportModel()
+        scan = model
+        model.add(panel.urls)
+    }
+
+    /// The review sheet with the scanner already up, which is what the menu
+    /// item that names a scanner has to mean.
+    func newPDFFromScanner() {
+        scan = ScanImportModel(scanning: true)
+    }
+
+    /// The review sheet with nothing in it — the way in for a phone, a drag or
+    /// a paste.
+    func newPDFFromCapture() {
+        scan = ScanImportModel()
+    }
+
+    // MARK: - Combining files
+
+    /// The files being put together, while their sheet is open.
+    @Published var combining: PDFCombineModel?
+
+    func combineFiles() {
+        let model = PDFCombineModel()
+        model.choose()
+        if !model.items.isEmpty || model.problem != nil { combining = model }
+    }
+
+    // MARK: - Working a folder
+
+    /// The folder job being set up, run, or read, while its sheet is open.
+    ///
+    /// Held by the window rather than by a document, for the same reason the
+    /// scan review is: a batch works on files nobody has open, and there is no
+    /// document for it to belong to.
+    @Published var batch: PDFBatchModel?
+
+    func batchProcessFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "Batch Process Folder"
+        panel.message = "Choose a folder of PDFs to work through. "
+            + "What comes out is written beside each original, and nothing is replaced."
+        panel.prompt = "Choose"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = false
+        panel.allowsMultipleSelection = false
+        if let directory = (selectedDocument?.url ?? selectedDocument?.sourceURL)?
+            .deletingLastPathComponent() {
+            panel.directoryURL = directory
+        }
+
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        batch = PDFBatchModel(folder: folder)
+    }
+
+    /// Opens the assembled document, and offers to read it.
+    ///
+    /// Offered rather than done. Recognition takes about a second a page and
+    /// writes a layer into the file, and a document that quietly did that to
+    /// forty scans while the user was looking at the first one is a document
+    /// that decided something on their behalf.
+    func finishScan(_ data: Data) {
+        let suffix = scanCounter == 1 ? "" : " \(scanCounter)"
+        scanCounter += 1
+        guard let document = EditorDocument.pdf(data, name: "Scan\(suffix)") else {
+            showError(
+                title: "Those pages couldn’t be made into a PDF.",
+                message: "The document that came out of them wouldn’t open again."
+            )
+            return
+        }
+        add(document)
+        offerRecognition(for: document)
+    }
+
+    private func offerRecognition(for document: EditorDocument) {
+        guard let session = document.pdfSession, session.canMakeSearchable else { return }
+        let alert = NSAlert()
+        alert.messageText = "Make this PDF searchable?"
+        alert.informativeText = "The words on each page are read and written into the file as "
+            + "text nobody can see, so ⌘F finds them and they can be copied. "
+            + "It takes about a second a page, and it can be undone."
+        alert.addButton(withTitle: "Make Searchable")
+        alert.addButton(withTitle: "Not Now")
+
+        // A beat behind the review sheet closing: a second sheet asked for
+        // while the first is still on its way out doesn't appear at all.
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let window = NSApp.keyWindow else {
+                if alert.runModal() == .alertFirstButtonReturn { session.makeSearchable() }
+                return
+            }
+            alert.beginSheetModal(for: window) { response in
+                guard response == .alertFirstButtonReturn else { return }
+                Task { @MainActor in session.makeSearchable() }
+            }
+        }
     }
 
     // MARK: - Tabs
@@ -253,18 +510,25 @@ final class AppModel: ObservableObject {
     func convertToMarkdown() {
         guard let source = selectedDocument else { return }
 
-        let attributed: NSAttributedString
+        let markdown: String
         switch source.kind {
         case .rich:
-            attributed = source.attributedText
+            markdown = RichTextMarkdown.convert(source.attributedText)
         case .pdf:
             guard let pdf = source.pdf else { return }
-            attributed = DocumentImporter.extractText(from: pdf)
+            // The engine's own reading of the page wherever there is one. Going
+            // through PDFKit's extraction and then AppKit's converter works the
+            // outline out twice, from two different guesses at what a line is;
+            // reading the geometry states it once.
+            if let blocks = structuredText(of: source) {
+                markdown = PDFStructuredText.markdown(blocks)
+            } else {
+                markdown = RichTextMarkdown.convert(DocumentImporter.extractText(from: pdf))
+            }
         case .plain, .image:
             return
         }
 
-        let markdown = RichTextMarkdown.convert(attributed)
         guard !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             showError(
                 title: "There’s nothing to convert.",
@@ -313,12 +577,80 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Renders one PDF page to PNG bytes at `scale` pixels per point.
+    ///
+    /// `draw(with:to:)`, unlike `thumbnail(of:for:)`, is documented to paint
+    /// annotations along with the page content. The bitmap is sized in
+    /// pixels up front so CoreGraphics does the enlarging, rather than
+    /// scaling up a fixed-size image afterwards.
+    ///
+    /// The box is the one the viewer shows — `PDFView`'s default display box,
+    /// which the app never changes — so the bleed and crop marks around a
+    /// press-ready page stay out of the picture exactly as they do on screen.
+    /// A file that declares no `/CropBox` is answered with its `/MediaBox`,
+    /// which is the same page either way.
+    func pngImage(of page: PDFPage, scale: CGFloat) -> Data? {
+        let bounds = page.bounds(for: .cropBox)
+        // `draw(with:to:)` turns the page by its `/Rotate` and `bounds(for:)`
+        // reports the box as the file states it, so a quarter-turned page —
+        // the ordinary state of a landscape scan — is drawn across an extent
+        // the box itself never mentions. Sized from the box alone, it loses
+        // its right-hand half off the edge of the bitmap.
+        let size = page.rotation % 180 == 0
+            ? bounds.size
+            : CGSize(width: bounds.height, height: bounds.width)
+        let width = Int((size.width * scale).rounded())
+        let height = Int((size.height * scale).rounded())
+        guard width > 0, height > 0 else { return nil }
+
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else { return nil }
+        rep.size = NSSize(width: width, height: height)
+
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.current = context
+        let cg = context.cgContext
+        cg.setFillColor(NSColor.white.cgColor)
+        cg.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        // The scale is the whole of the transform: `draw(with:to:)` already
+        // puts the box's origin at the context's own, so correcting for a
+        // non-zero one here would shift the page off its own bitmap.
+        cg.scaleBy(x: scale, y: scale)
+        page.draw(with: .cropBox, to: cg)
+        context.flushGraphics()
+
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    /// Picks a filename that doesn't collide with anything already in
+    /// `folder`, the way Finder resolves a duplicate — "name.png", then
+    /// "name 2.png", "name 3.png", and on from there.
+    func uniqueURL(named name: String, in folder: URL, extension type: String = "png") -> URL {
+        var url = folder.appendingPathComponent(name).appendingPathExtension(type)
+        var suffix = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent("\(name) \(suffix)").appendingPathExtension(type)
+            suffix += 1
+        }
+        return url
+    }
+
     // MARK: - Saving
 
     func saveSelected() {
         guard let document = selectedDocument else { return }
-        // A PDF only ever goes out as a PDF — see `AppModel+PDF`.
-        if document.kind == .pdf { return savePDF(document) }
         guard let url = document.url else {
             saveAs(document)
             return
@@ -328,7 +660,6 @@ final class AppModel: ObservableObject {
 
     func saveSelectedAs() {
         guard let document = selectedDocument else { return }
-        if document.kind == .pdf { return savePDFAs(document) }
         saveAs(document)
     }
 
@@ -363,12 +694,22 @@ final class AppModel: ObservableObject {
             }
         }
 
+        if document.kind == .pdf {
+            // `SaveFormat.items(for:)` offers a PDF no formats, so there's no
+            // popup to keep the panel's type in step — it's set here instead.
+            panel.allowedContentTypes = [.pdf]
+            if document.pdfSession?.hasChanges == true {
+                panel.message = "The saved PDF keeps everything the original held, with your "
+                    + "changes added on the end — including the text you replaced."
+            }
+        }
+
         if let directory = document.sourceURL?.deletingLastPathComponent() {
             panel.directoryURL = directory
         }
 
         // A format popup, so one document can go out as any of several things.
-        let items = SaveFormat.items(for: document.kind)
+        let items = SaveFormat.items(for: document.kind, isMarkdown: document.language == .markdown)
         var accessory: SaveFormatAccessory?
         if !items.isEmpty {
             let controller = SaveFormatAccessory(
@@ -415,14 +756,46 @@ final class AppModel: ObservableObject {
     }
 
     private func write(_ document: EditorDocument, to url: URL, format requested: SaveFormat = .automatic) {
+        // Save is already off for a document that is still opening or that
+        // failed to — but it's the file on disk that pays for a slip, so the
+        // write refuses one too rather than trusting its caller.
+        guard document.canBeSaved else { return }
+
+        // A PDF is already a finished file. Saving it writes the bytes the
+        // edits produced — the original with the changes appended — rather
+        // than laying anything out afresh.
+        if document.kind == .pdf {
+            guard let session = document.pdfSession, confirmOverwriting(document, at: url) else { return }
+            do {
+                try session.write(to: url)
+                document.markSaved(at: url)
+                RecentDocuments.shared.note(url)
+                objectWillChange.send()
+            } catch {
+                showError(title: "The PDF couldn’t be saved.", message: message(for: error))
+            }
+            return
+        }
+
         guard document.kind == .plain || document.kind == .rich else { return }
         let format = resolvedFormat(requested, for: document, url: url)
+        guard confirmOverwriting(document, at: url) else { return }
+
+        // Markdown already says what a web page needs to, so it goes out as one
+        // written by hand would be rather than as styled text.
+        if format == .webPage, document.kind == .plain, document.language == .markdown {
+            do {
+                let page = MarkdownHTML.page(MarkdownDocument(parsing: document.text), title: document.baseName)
+                try SafeFileWriter.write(Data(page.utf8), to: url)
+            } catch {
+                showError(title: "The file couldn’t be saved.", message: message(for: error))
+            }
+            return
+        }
 
         // What actually goes on disk: the characters, or a laid-out document.
         let attributed: NSAttributedString? = if format.needsAttributedText {
-            document.kind == .rich
-                ? document.attributedText
-                : PDFExporter.attributedText(from: document.text, monospaced: document.language != .markdown)
+            formattedText(of: document)
         } else {
             nil
         }
@@ -446,7 +819,7 @@ final class AppModel: ObservableObject {
         do {
             switch (format, attributed) {
             case let (.pdf, .some(text)):
-                try PDFExporter.write(text, to: url, layout: document.pageLayout)
+                try PDFExporter.write(text, to: url, layout: printLayout(of: document))
             case let (_, .some(text)):
                 try RichTextWriter.write(
                     text,
@@ -467,11 +840,47 @@ final class AppModel: ObservableObject {
             // its original; only a like-for-like save adopts the new file.
             if adoptsFile(document: document, format: format, url: url) {
                 document.markSaved(at: url)
+                RecentDocuments.shared.note(url)
             }
             objectWillChange.send()
         } catch {
             showError(title: "The file couldn’t be saved.", message: message(for: error))
         }
+    }
+
+    /// A document laid out for a page: as it is when it has formatting, as what
+    /// it means when it's Markdown, and as code otherwise.
+    private func formattedText(of document: EditorDocument) -> NSAttributedString {
+        if document.kind == .rich { return document.attributedText }
+        guard document.language == .markdown else {
+            return PDFExporter.attributedText(from: document.text, monospaced: true)
+        }
+        return MarkdownRichText.attributed(
+            MarkdownDocument(parsing: document.text),
+            directory: document.resourceDirectory,
+            width: document.pageLayout.textWidth
+        )
+    }
+
+    /// The page a document goes onto. Markdown is laid out by Word's measure,
+    /// so that its PDF matches the Word document made from the same text.
+    private func printLayout(of document: EditorDocument) -> PageLayout {
+        var layout = document.pageLayout
+        if document.kind == .plain, document.language == .markdown { layout.usesWordMetrics = true }
+        return layout
+    }
+
+    /// Puts the whole Markdown document on the clipboard as formatted text, for
+    /// pasting into an email or a word processor.
+    func copyMarkdownAsRichText() {
+        guard let document = selectedDocument, document.kind == .plain, document.language == .markdown else { return }
+        let text = formattedText(of: document)
+        let html = MarkdownHTML.body(MarkdownDocument(parsing: document.text))
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(html, forType: .html)
+        if let rtf = text.rtf(from: NSRange(location: 0, length: text.length)) { pasteboard.setData(rtf, forType: .rtf) }
+        pasteboard.setString(document.text, forType: .string)
     }
 
     /// What "automatic" means for this document and this file.
@@ -673,9 +1082,10 @@ final class AppModel: ObservableObject {
                 printInfo: PDFExporter.printInfo(for: layout)
             )
         case .plain:
-            let monospaced = document.language != .markdown && document.language != .plainText
-            let text = PDFExporter.attributedText(from: document.text, monospaced: monospaced)
-            let layout = PageLayout()
+            let text = document.language == .plainText
+                ? PDFExporter.attributedText(from: document.text, monospaced: false)
+                : formattedText(of: document)
+            let layout = printLayout(of: document)
             operation = PDFExporter.operation(for: text, layout: layout, printInfo: PDFExporter.printInfo(for: layout))
         case .pdf:
             operation = document.pdf?.printOperation(for: NSPrintInfo.shared, scalingMode: .pageScaleToFit, autoRotate: true)
@@ -707,28 +1117,117 @@ final class AppModel: ObservableObject {
 
     // MARK: - Closing
 
-    func close(_ document: EditorDocument) {
-        if document.isModified {
-            let alert = NSAlert()
-            alert.messageText = "Do you want to save the changes you made to “\(document.displayName)”?"
-            alert.informativeText = "Your changes will be lost if you don’t save them."
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "Save")
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Don’t Save")
-            let response = alert.runModal()
-            if response == .alertFirstButtonReturn {
-                let previousSelection = selectedID
-                selectedID = document.id
-                saveSelected()
-                selectedID = previousSelection
-                if document.isModified { return }
-            } else if response != .alertThirdButtonReturn {
-                return
+    /// What a review of unsaved work is standing in the way of. The only thing
+    /// it changes is the sentence, but that sentence is the point: "before
+    /// quitting" and "before closing the window" are different promises.
+    enum ReviewReason {
+        case quitting
+        case closingTheWindow
+
+        var phrase: String {
+            switch self {
+            case .quitting: "quitting"
+            case .closingTheWindow: "closing the window"
             }
         }
+    }
+
+    /// The review macOS puts in front of anything that would take unsaved work
+    /// with it: how many documents are unsaved, and then — if the answer is
+    /// Review Changes — each of them brought to the front in turn with Save,
+    /// Don’t Save, or Cancel.
+    ///
+    /// Returns true when whatever asked may go ahead. Cancel anywhere in the
+    /// walk answers false, and nothing is closed or quit.
+    ///
+    /// TextEdit’s wording, deliberately: this is the one alert in the app
+    /// standing between somebody and a lost morning’s work, and the words they
+    /// already know are the ones least likely to be misread in a hurry.
+    @discardableResult
+    func reviewUnsavedChanges(before reason: ReviewReason) -> Bool {
+        let unsaved = documents.filter(\.isModified)
+        guard !unsaved.isEmpty else { return true }
+        // One document needs no summary of itself — asking about it directly is
+        // shorter, and it is the same alert closing its tab would put up.
+        guard unsaved.count > 1 else { return reviewEach(of: unsaved) }
+
+        let alert = NSAlert()
+        alert.messageText = "You have \(unsaved.count) documents with unsaved changes. "
+            + "Do you want to review these changes before \(reason.phrase)?"
+        alert.informativeText = "If you don’t review your documents, all your changes will be lost."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Review Changes…")
+        alert.addButton(withTitle: "Discard Changes")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return reviewEach(of: unsaved)
+        case .alertSecondButtonReturn: return true
+        default: return false
+        }
+    }
+
+    private func reviewEach(of unsaved: [EditorDocument]) -> Bool {
+        for document in unsaved {
+            // Whatever is being asked about is put on screen first. A file name
+            // in an alert is not enough to remember what is in the file, and
+            // Don’t Save is not a button to press from memory.
+            selectedID = document.id
+            guard askAboutChanges(to: document) else { return false }
+        }
+        return true
+    }
+
+    /// Asks about one document’s unsaved changes.
+    ///
+    /// True means the caller may carry on — the changes were saved, or
+    /// deliberately given up. False means Cancel, and nothing should happen at
+    /// all. Shared by closing a tab and by the quit and window-close reviews, so
+    /// all three ask in exactly the same words.
+    private func askAboutChanges(to document: EditorDocument) -> Bool {
+        guard document.isModified else { return true }
+
+        let alert = NSAlert()
+        alert.messageText = "Do you want to save the changes you made to “\(document.displayName)”?"
+        alert.informativeText = "Your changes will be lost if you don’t save them."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Don’t Save")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            // Save works on the selected document, so the one being asked about
+            // is made the selected one for the length of the write — including
+            // the Save As an untitled document needs.
+            let previousSelection = selectedID
+            selectedID = document.id
+            saveSelected()
+            selectedID = previousSelection
+            // A Save As that was cancelled leaves the document exactly as it
+            // was, and carrying on would throw away what it just asked to keep.
+            return !document.isModified
+        case .alertThirdButtonReturn:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Drops every open document without asking again.
+    ///
+    /// What closing the window does once its review has been answered. Without
+    /// it the documents live on in a singleton with no window to reach them
+    /// through, and the next quit asks again about changes the user has already
+    /// said Don’t Save to.
+    func discardAllDocuments() {
+        documents.removeAll()
+        selectedID = isShowingSettings ? Self.settingsTabID : nil
+    }
+
+    func close(_ document: EditorDocument) {
+        guard askAboutChanges(to: document) else { return }
 
         guard let index = documents.firstIndex(where: { $0.id == document.id }) else { return }
+        document.discardDraft()
         documents.remove(at: index)
         if selectedID == document.id {
             selectedID = documents.indices.contains(index) ? documents[index].id : documents.last?.id

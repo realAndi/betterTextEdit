@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<!--
+  betterTextEdit — product page.
+
+  A static site, no build step, no dependencies:
+    index.html   this file
+    styles.css   all styling
+    script.js    theme data (real palettes from BuiltInThemes.swift) + scroll choreography
+    images/      real screenshots, captured from the running app
+
+  COLOUR
+  ------
+  The page starts monochrome on purpose: warm paper, near-black ink, hairlines,
+  and two very soft pools of light behind it all. The only colour above the
+  themes section is the app's own — the screenshots and the icon.
+
+  Then the themes section takes the page over. Scrolling through it hands four
+  of the app's real palettes to :root in turn, and everything that reads a
+  token retunes at once: background, ink, hairlines, the shadow under the
+  screenshots, the pools of light. Past that section the last one stays on, so
+  the details and the footer are wearing it too. That is the whole argument
+  about what a theme is, made by doing it rather than by saying it.
+
+  SCREENSHOTS
+  -----------
+  Captured at 1440 × 900 on a Retina display with `screencapture -o -l`, which
+  keeps the window's own rounded corners as transparency and leaves the system
+  shadow out. So each file is the window and nothing else: the page drops its
+  own shadow, in a colour that suits whichever theme the visitor is in.
+
+  PNG, because the alpha has to survive and every browser has to be able to
+  read it. macOS's ImageIO can write AVIF a fifth the size, but Chrome refuses
+  to decode what it produces, and a hero image that is blank in Chrome is not
+  a saving. Everything below the fold is lazy-loaded instead.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>betterTextEdit — open and edit your documents without a second thought</title>
+<meta name="description" content="Everything TextEdit does, and the things you always wished it did. A native macOS editor for code, Word documents, PDFs and pictures — edit a PDF in place, open .docx with its formatting intact, and choose from twenty-one themes. Written in Swift, with no dependencies.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="betterTextEdit — open and edit your documents without a second thought">
+<meta property="og:description" content="Code, Word documents, PDFs and pictures, all in one native Mac window. Everything TextEdit does, and the things you always wished it did.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="images/hero-code.png">
+<link rel="icon" href="images/appicon-180.png">
+<link rel="apple-touch-icon" href="images/appicon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Two soft pools of light behind everything, fixed to the viewport so they
+     stay put as the page scrolls. Without them a dark page is a flat black
+     rectangle; with them it has a middle and edges. -->
+<div class="ambient" aria-hidden="true"></div>
+
+<!-- ══════════════════ Scroll progress hairline ══════════════════ -->
+<div class="progress" aria-hidden="true"><div class="progress-bar" id="progressBar"></div></div>
+
+<a class="skip" href="#faces">Skip to content</a>
+
+<!-- ══════════════════ Navigation ══════════════════ -->
+<nav class="nav" id="nav">
+  <div class="nav-inner">
+    <a class="nav-logo" href="#top">
+      <img src="images/appicon-180.png" alt="" width="20" height="20">
+      <span>betterTextEdit</span>
+    </a>
+    <div class="nav-links">
+      <a href="#faces">What it opens</a>
+      <a href="#native">Native</a>
+      <a href="#themes">Themes</a>
+      <a href="#details">Details</a>
+    </div>
+    <a class="btn btn-nav" href="https://github.com/realAndi/betterTextEdit/releases/latest">Download</a>
+  </div>
+</nav>
+
+<!-- ══════════════════ Hero ══════════════════ -->
+<header class="hero" id="top">
+  <p class="eyebrow reveal">A native editor for macOS</p>
+  <h1 class="hero-headline reveal">betterTextEdit</h1>
+  <p class="hero-sub reveal">
+    Open and edit your documents without a second thought.
+  </p>
+  <div class="hero-cta reveal">
+    <a class="btn btn-primary" href="https://github.com/realAndi/betterTextEdit/releases/latest">Download for macOS</a>
+    <a class="link-arrow" href="#faces">See what it does<span aria-hidden="true"> ↓</span></a>
+  </div>
+
+  <figure class="hero-shot reveal" id="heroShot">
+    <div class="shot">
+      <img class="shot-media" src="images/hero-code.png" width="1500" height="938"
+           alt="betterTextEdit showing a Swift file with syntax highlighting, a file browser on the left and five open tabs across the top">
+    </div>
+    <figcaption>A Swift file, the Tokyo Midnight theme, and four other kinds of document waiting in the tab bar.</figcaption>
+  </figure>
+</header>
+
+<!-- ══════════════════ Four faces — one pinned window ══════════════════
+
+  The window stays put and its contents change, which is the claim the section
+  is making: not four apps, one window. Scrolling drives the swap and fills the
+  rail across the top.
+
+  Every face is a complete block of its own — heading, copy, screenshot — so
+  the same markup reads as a plain stacked list when the pinning is turned off,
+  which is what happens on a narrow screen and under reduced motion.
+-->
+<section class="faces" id="faces">
+  <div class="wrap">
+    <header class="section-head reveal">
+      <p class="eyebrow">One app, four faces</p>
+      <h2>Open a file.<br>It already knows what to be.</h2>
+      <p class="lede">The same window is a code editor, a word processor, a PDF editor or an
+      image viewer, depending on what you dropped into it.</p>
+    </header>
+  </div>
+
+  <div class="faces-scroller" id="facesScroller">
+    <div class="faces-sticky">
+      <div class="faces-inner">
+
+        <ol class="faces-rail" id="facesRail" aria-hidden="true">
+          <li class="is-on"><span></span>Code</li>
+          <li><span></span>Documents</li>
+          <li><span></span>PDF</li>
+          <li><span></span>Pictures</li>
+        </ol>
+
+        <div class="faces-stage">
+
+          <!-- FACE 1 · CODE EDITOR -->
+          <article class="face is-on">
+            <div class="face-text">
+              <p class="face-index">01 / 04</p>
+              <h3 class="face-title">Code editor</h3>
+              <p class="face-copy">Syntax highlighting for twenty-one languages, line numbers, find
+              and word wrap. Markdown and HTML gain a live preview beside the source — one keystroke
+              each for source, split and preview.</p>
+            </div>
+            <figure class="face-figure">
+              <div class="shot">
+                <img class="shot-media" loading="lazy" src="images/markdown-split.png" width="1500" height="938"
+                     alt="A Markdown file open in split view: the source on the left, the rendered page with a formatted table on the right">
+              </div>
+              <figcaption>Markdown in split view. The preview re-renders as you type.</figcaption>
+            </figure>
+          </article>
+
+          <!-- FACE 2 · WORD PROCESSOR -->
+          <article class="face">
+            <div class="face-text">
+              <p class="face-index">02 / 04</p>
+              <h3 class="face-title">Word processor</h3>
+              <p class="face-copy">Opens <code>.docx</code>, Rich Text and OpenDocument with their
+              fonts, sizes, colours, lists and tables intact, laid out at the document's own paper
+              size — so lines break where Word breaks them. Saves straight back into Word format.</p>
+            </div>
+            <figure class="face-figure">
+              <div class="shot">
+                <img class="shot-media" loading="lazy" src="images/word.png" width="1500" height="938"
+                     alt="A Word document open on its own page, with a format bar showing typeface, size, bold, italic, colour and alignment">
+              </div>
+              <figcaption>A Word document, with the format bar above it and a live word count.</figcaption>
+            </figure>
+          </article>
+
+          <!-- FACE 3 · PDF EDITOR -->
+          <article class="face">
+            <div class="face-text">
+              <p class="face-index">03 / 04</p>
+              <h3 class="face-title">PDF editor</h3>
+              <p class="face-copy">Click a paragraph on the page and retype it. The line rewraps,
+              the fonts stay embedded, and what you're looking at is already the file you'd save.
+              An edit that would produce a broken PDF is refused, not discovered later.</p>
+            </div>
+            <figure class="face-figure">
+              <div class="shot">
+                <img class="shot-media" loading="lazy" src="images/pdf-edit.png" width="1500" height="938"
+                     alt="A PDF in edit mode: every paragraph on the page outlined and ready to click, with a hint reading “Click any highlighted paragraph to edit it on the page”">
+              </div>
+              <figcaption>Edit mode: every paragraph on the page outlined and ready to click.</figcaption>
+            </figure>
+          </article>
+
+          <!-- FACE 4 · IMAGE VIEWER -->
+          <article class="face">
+            <div class="face-text">
+              <p class="face-index">04 / 04</p>
+              <h3 class="face-title">Image viewer</h3>
+              <p class="face-copy">HEIC, WebP, AVIF and every camera RAW your Mac can decode — the
+              test is what macOS can open, not a list of extensions, so new formats arrive with the
+              system. Animated GIF, APNG and WebP play, a frame at a time if you want.</p>
+            </div>
+            <figure class="face-figure">
+              <div class="shot">
+                <img class="shot-media" loading="lazy" src="images/images.png" width="1500" height="938"
+                     alt="A 5120 × 2880 HEIC photograph of Mount Fuji filling the window, with zoom controls and image details along the bottom">
+              </div>
+              <figcaption>A 5120 × 2880 HEIC, fitted to the window.</figcaption>
+            </figure>
+          </article>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════ Native statement — word-by-word illumination ══════════════════ -->
+<section class="statement" id="native">
+  <div class="wrap">
+    <p class="eyebrow reveal">Why it feels different</p>
+    <h2 class="statement-text" id="statementText">Native to the core. No cross‑platform shell. No
+    bundled browser. No third‑party dependencies. Just TextKit, PDFKit and AppKit — the frameworks
+    your Mac is already made of.</h2>
+    <p class="statement-footnote reveal">WebKit appears exactly once: rendering your HTML preview.</p>
+  </div>
+</section>
+
+<!-- ══════════════════ Themes ══════════════════
+
+  Pinned like the faces section, but the scroll walks the whole set of
+  palettes — and each one takes over the page, not just the code sample. That
+  is the claim being demonstrated: a theme here is a room, not an accent. The
+  swatch rail is a real control as well as a progress indicator; clicking a
+  square scrolls to its band, so the same scroll position always means the
+  same theme.
+-->
+<section class="themes" id="themes">
+  <div class="wrap">
+    <header class="section-head reveal">
+      <p class="eyebrow">Twenty-one built-in themes</p>
+      <h2>Try one on.<br>The page will wear it too.</h2>
+      <p class="lede">A theme here is a whole palette, not a few accents sprinkled on a default.
+      Try one of the four below and the whole page goes with it — these are the real palettes,
+      read straight out of the app.</p>
+    </header>
+  </div>
+
+  <div class="themes-scroller" id="themesScroller">
+    <div class="themes-sticky">
+      <div class="themes-inner">
+
+        <div class="themes-layout">
+          <div class="themes-meta">
+            <p class="theme-count"><span id="themeIndex">01</span> <span class="theme-of">/ 04</span></p>
+            <h3 class="theme-name" id="themeName">Tokyo Midnight</h3>
+            <p class="theme-kind" id="themeKind">Dark</p>
+          </div>
+
+          <div class="theme-stage" id="themeStage" role="region" aria-label="Theme preview">
+            <div class="stage-chrome">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="stage-name" id="stageName">Tokyo Midnight</span>
+            </div>
+            <pre class="stage-code" id="stageCode" aria-hidden="true"></pre>
+          </div>
+        </div>
+
+        <div class="theme-rail" id="themeGrid" role="tablist" aria-label="Choose a theme">
+          <!-- filled by script.js from the real palettes -->
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap themes-tail">
+    <p class="themes-note reveal">It reads VS Code and Cursor themes too — browse the ones already
+    installed on your Mac, or open a <code>.json</code>, <code>.vsix</code> or <code>.tmTheme</code>
+    file. A System theme follows macOS's Light and Dark switch.</p>
+
+    <figure class="wide-shot reveal">
+      <div class="shot">
+        <img class="shot-media" loading="lazy" src="images/themes.png" width="1500" height="938"
+             alt="The Themes pane in Settings, showing a grid of live code previews for the built-in themes">
+      </div>
+      <figcaption>Every theme previewed with real code, before you commit to it.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ══════════════════ Details ══════════════════ -->
+<section class="bento-section" id="details">
+  <div class="wrap">
+    <header class="section-head reveal">
+      <p class="eyebrow">And the rest of it</p>
+      <h2>The things you'd notice<br>only if they were missing.</h2>
+    </header>
+
+    <div class="bento">
+
+      <div class="bento-card reveal">
+        <h3>Big files open instantly</h3>
+        <p>Loading is memory-mapped, so the cost is never the size of the file — it's one pass to
+        find the line breaks, and one layout of the part you can actually see.</p>
+      </div>
+
+      <div class="bento-card reveal">
+        <h3>Tabs and a file browser</h3>
+        <p>Every document in one window, with the folder you're working in beside it — whatever
+        mixture of code, documents and pictures that folder happens to hold.</p>
+      </div>
+
+      <div class="bento-card reveal">
+        <h3>Save as what you need</h3>
+        <p>A File Format popup in the Save panel: plain text, Rich Text, Word, HTML or PDF. An
+        export doesn't move the tab, so ⌘S still goes where you expect.</p>
+      </div>
+
+      <div class="bento-card reveal">
+        <h3>Starts blank</h3>
+        <p>No welcome window and no project to create first. It opens an empty document, the way
+        TextEdit always did.</p>
+      </div>
+
+      <div class="bento-card reveal">
+        <h3>Moves like a Mac app</h3>
+        <p>The standard Font and Colour panels, Finder's Open With, drag-and-drop, Light and Dark,
+        and full keyboard access.</p>
+      </div>
+
+      <div class="bento-card reveal">
+        <h3>Keeps itself current</h3>
+        <p>It looks for a new version once a day and asks before installing anything. Updates are
+        signed, so it can tell a real one from anything else.</p>
+      </div>
+
+    </div>
+
+    <dl class="format-list reveal">
+      <div class="format-row">
+        <dt>Text &amp; source</dt>
+        <dd>Highlighted, editable, saved as itself.</dd>
+      </div>
+      <div class="format-row">
+        <dt>Word &amp; Rich Text</dt>
+        <dd>Opened with their formatting, saved back into Word format.</dd>
+      </div>
+      <div class="format-row">
+        <dt>PDF</dt>
+        <dd>Full fidelity, edited in place, or extracted into a document you can rework.</dd>
+      </div>
+      <div class="format-row">
+        <dt>Pictures</dt>
+        <dd>Anything macOS can decode, animated ones included.</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<!-- ══════════════════ Download / footer ══════════════════ -->
+<footer class="download" id="download">
+  <div class="wrap">
+    <img class="download-icon reveal" src="images/appicon.png" alt="" width="112" height="112">
+    <h2 class="reveal">Your Mac deserves<br>a proper text editor.</h2>
+    <p class="download-sub reveal">Free, native, and smaller than the photo you took this morning.</p>
+    <a class="btn btn-primary btn-big reveal" href="https://github.com/realAndi/betterTextEdit/releases/latest">Download for macOS</a>
+    <p class="fineprint reveal">Version 1.0.1 · Requires macOS 26 Tahoe or later · Universal · Signed and notarised</p>
+
+    <div class="footer-rule" aria-hidden="true"></div>
+    <div class="footer-meta">
+      <span>betterTextEdit</span>
+      <nav>
+        <a href="#faces">What it opens</a>
+        <a href="#themes">Themes</a>
+        <a href="https://github.com/realAndi/betterTextEdit">Source</a>
+        <a href="https://github.com/realAndi/betterTextEdit/releases">Releases</a>
+      </nav>
+      <span>Made on a Mac, obviously.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>

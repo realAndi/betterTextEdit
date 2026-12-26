@@ -211,7 +211,11 @@ enum PDFExporter {
             let last = layoutManager.numberOfGlyphs - 1
             let line = layoutManager.lineFragmentRect(forGlyphAt: last, effectiveRange: nil)
             let style = storage.attribute(.paragraphStyle, at: layoutManager.characterIndexForGlyph(at: last), effectiveRange: nil)
-            bottom = line.maxY - ((style as? NSParagraphStyle)?.paragraphSpacing ?? 0)
+            // AppKit only gives a line that space when a paragraph mark ends
+            // it. Taking it off one that never had it would cut the line short,
+            // and a line that doesn't fit isn't printed at all.
+            let hasSpace = layoutManager.usesWordMetrics || storage.string.hasSuffix("\n")
+            bottom = line.maxY - (hasSpace ? (style as? NSParagraphStyle)?.paragraphSpacing ?? 0 : 0)
         }
         textView.setFrameSize(NSSize(width: size.width, height: max(ceil(bottom), 1)))
         // The view holds its storage only weakly, through the layout manager.

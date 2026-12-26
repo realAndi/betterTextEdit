@@ -26,13 +26,18 @@ struct ContentView: View {
 
             HStack(spacing: 0) {
                 if sidebarVisible {
-                    FileSidebar()
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                    // The theme's hairline rather than a system `Divider`, so
-                    // all three edges around the canvas are the same line.
-                    Rectangle()
-                        .fill(themes.current.edge)
-                        .frame(width: 1)
+                    // The panel and its hairline leave together: a divider with
+                    // no transition of its own would pop in a frame ahead of
+                    // the panel sliding under it.
+                    HStack(spacing: 0) {
+                        FileSidebar()
+                        // The theme's hairline rather than a system `Divider`,
+                        // so all three edges around the canvas are the same line.
+                        Rectangle()
+                            .fill(themes.current.edge)
+                            .frame(width: 1)
+                    }
+                    .transition(.move(edge: .leading).combined(with: .opacity))
                 }
 
                 if model.hasWorkspace {
@@ -47,6 +52,14 @@ struct ContentView: View {
                     WelcomeView()
                 }
             }
+            // The row has to span the window for the file browser to sit at
+            // its left edge. The workspace and the launch placeholder both
+            // fill on their own; the welcome screen is sized to its content,
+            // and without this the row shrank to fit it and was centred by
+            // the ZStack — so opening the browser over the welcome screen put
+            // the panel a third of the way across the window with bare
+            // canvas either side, and the welcome text jumped to make room.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .animation(.easeInOut(duration: 0.18), value: sidebarVisible)
         }
         .navigationTitle(model.selectedDocument?.displayName ?? "betterTextEdit")
@@ -64,6 +77,25 @@ struct ContentView: View {
                 background: themes.current.windowBackground
             )
         )
+        // The window's sheet rather than a document's: what it produces is a
+        // document, and there isn't one until the pages have been made into it.
+        .sheet(item: $model.scan) { scan in
+            ScanImportSheet(model: scan) { data in
+                model.scan = nil
+                model.finishScan(data)
+            }
+        }
+        // The window's sheet too, and for the same reason: a batch works on
+        // files nobody has open, so there is no document to hang it off.
+        .sheet(item: $model.combining) { combining in
+            PDFCombineSheet(model: combining) { data in
+                model.combining = nil
+                if let data { model.openCombined(data) }
+            }
+        }
+        .sheet(item: $model.batch) { batch in
+            PDFBatchSheet(model: batch) { model.batch = nil }
+        }
         .onDrop(of: [.fileURL], isTargeted: $isTargeted, perform: handleDrop)
         .overlay {
             RoundedRectangle(cornerRadius: Chrome.cornerRadius, style: .continuous)
@@ -72,6 +104,10 @@ struct ContentView: View {
                 .opacity(isTargeted ? 1 : 0)
                 .animation(.easeOut(duration: 0.12), value: isTargeted)
                 .allowsHitTesting(false)
+                // The window's own bounds, not the area under the toolbar:
+                // inset by the safe area the border's rounded top corners drew
+                // fifty points down from the corners they are meant to trace.
+                .ignoresSafeArea()
         }
     }
 
@@ -144,6 +180,11 @@ struct ContentView: View {
                 Label("Files", systemImage: "sidebar.leading")
             }
             .help(sidebarVisible ? "Hide the file browser" : "Show the file browser")
+            // The name stays put and the state rides alongside it, so VoiceOver
+            // reads "Files, shown" rather than renaming the control each time
+            // it is pressed.
+            .accessibilityLabel("Files")
+            .accessibilityValue(sidebarVisible ? "Shown" : "Hidden")
         }
 
         // One principal item whose *content* changes, rather than two items that
@@ -164,6 +205,7 @@ struct ContentView: View {
                 Label("Open", systemImage: "folder")
             }
             .help("Open a file")
+            .accessibilityLabel("Open a file")
 
             Button {
                 model.saveSelected()
@@ -172,6 +214,7 @@ struct ContentView: View {
             }
             .disabled(!canSave)
             .help("Save this file")
+            .accessibilityLabel("Save")
 
             ShareButton(url: shareURL, hint: shareHint)
         }
@@ -187,8 +230,7 @@ struct ContentView: View {
     }
 
     private var canSave: Bool {
-        guard let kind = model.selectedDocument?.kind else { return false }
-        return kind == .plain || kind == .rich || kind == .pdf
+        model.selectedDocument?.canBeSaved == true
     }
 
     /// The file Share hands over: the one on disk that Save writes to. `nil` —
@@ -222,6 +264,14 @@ struct ContentView: View {
         return "Save this file before you share it"
     }
 
+    /// A file dropped on the window opens; a *folder* dropped on it is what the
+    /// file browser starts showing.
+    ///
+    /// Handing a directory to `open` produced a tab named after the folder
+    /// carrying "The File Couldn't Be Opened", and — on a first run, where
+    /// nothing has set the browser's root yet — quietly pointed the browser at
+    /// the folder's *parent*. Dragging a project onto an app with a folder
+    /// browser in it means "browse this", which is what it now does.
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
         for provider in providers where provider.hasItemConformingToTypeIdentifier("public.file-url") {
             provider.loadItem(forTypeIdentifier: "public.file-url", options: nil) { item, _ in
@@ -230,8 +280,17 @@ struct ContentView: View {
                 } else {
                     item as? URL
                 }
-                if let url {
-                    Task { @MainActor in model.open(url) }
+                guard let url else { return }
+                // This callback is already off the main thread, which is the
+                // right place to ask the disk what the thing is.
+                let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                Task { @MainActor in
+                    if isFolder {
+                        model.sidebarRoot = url
+                        sidebarVisible = true
+                    } else {
+                        model.open(url)
+                    }
                 }
             }
         }
@@ -452,6 +511,7 @@ private struct ViewOptionsForm: View {
 
 private struct WelcomeView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var recents = RecentDocuments.shared
 
     var body: some View {
         ContentUnavailableView {
@@ -461,16 +521,105 @@ private struct WelcomeView: View {
         } actions: {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
+                    // Prominent *and* the default: the blue fill promises that
+                    // Return does this, and without the shortcut it didn't.
                     Button("Open…") { model.showOpenPanel() }
                         .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
                     Button("New File") { model.newDocument() }
                 }
                 .controlSize(.large)
+
+                recentFiles
 
                 Text("You can also drag a file into this window.")
                     .font(.callout)
                     .foregroundStyle(.tertiary)
             }
+        }
+        // `ContentUnavailableView` reports its ideal size rather than taking
+        // the proposal, so it has to be told to fill the space it is centred
+        // in — the same shape the workspace has.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The last few files, one click away.
+    ///
+    /// This is the screen you are on when you have nothing open, which is
+    /// exactly when going back to what you had last is the likeliest thing you
+    /// want — so the File menu's list is worth repeating here rather than
+    /// leaving it behind a menu nobody thinks to pull down.
+    ///
+    /// Rows rather than links: `.link` styling painted the list as blue web
+    /// text, which is neither what the file browser beside it looks like nor
+    /// what a Mac uses for "open this file".
+    @ViewBuilder
+    private var recentFiles: some View {
+        let entries = Array(recents.entries.prefix(5))
+        if !entries.isEmpty {
+            VStack(spacing: 6) {
+                Text("Recent")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(entries) { entry in
+                        RecentRow(entry: entry) {
+                            model.openRecent(entry.url)
+                        }
+                    }
+                }
+                .frame(width: 320)
+            }
+            .padding(.top, 4)
+        }
+    }
+}
+
+/// One file on the welcome screen's recents list.
+///
+/// Shaped like a row in the file browser — same height, same hover wash, same
+/// truncation — so the two lists in the window read as the same kind of thing.
+private struct RecentRow: View {
+    @ObservedObject private var recents = RecentDocuments.shared
+    let entry: RecentDocuments.Entry
+    let open: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 6) {
+                Image(systemName: "doc")
+                    .imageScale(.small)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 14)
+                Text(entry.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .font(.callout)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(hovering ? Color.primary.opacity(0.06) : .clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(entry.location)
+        .accessibilityLabel(entry.name)
+        .accessibilityHint("Opens this file")
+        // A recents list you can't prune is a list that will eventually show
+        // something you'd rather it didn't.
+        .contextMenu {
+            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
+            Button("Remove from Recents") { recents.forget(entry.url) }
+            Divider()
+            Button("Clear Recents") { recents.clear() }
         }
     }
 }

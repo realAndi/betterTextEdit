@@ -1,85 +1,49 @@
 import SwiftUI
 
-/// The PDF menu: markup, notes, and page commands, under the chords Preview
-/// uses for the same things — ⌃⌘H to highlight, ⌘L and ⌘R to rotate — so
-/// hands that know Preview already know these.
-///
-/// Delete has no shortcut on purpose. ⌘⌫ is what Preview uses, but here the
-/// find field sits a click away, and in a text field ⌘⌫ means "delete to the
-/// start of the line" — a menu equivalent would win, and take a page with it.
+/// The PDF menu: what can be done to the document on screen, in the order it's
+/// usually wanted.
 struct PDFCommands: Commands {
     @ObservedObject var model: AppModel
-    @AppStorage(SettingsKey.pdfSidebarVisible) private var sidebarVisible = false
+
+    private var session: PDFEditSession? { model.selectedDocument?.pdfSession }
+    private var canEdit: Bool { model.selection.kind == .pdf && session?.canEdit == true }
 
     var body: some Commands {
         CommandMenu("PDF") {
-            PDFMenuItems(
-                editor: model.selectedPDFEditor ?? .inert,
-                isPDF: model.selectedPDFEditor != nil,
-                model: model,
-                sidebarVisible: $sidebarVisible
-            )
+            Group {
+                item("Edit Text and Pictures", .edit).keyboardShortcut("e", modifiers: [.command, .option])
+                item("Fill & Sign", .fillAndSign)
+                Divider()
+                item("Highlight", .highlight).keyboardShortcut("h", modifiers: [.command, .control])
+                item("Underline", .underline).keyboardShortcut("u", modifiers: [.command, .control])
+                item("Strike Through", .strikeOut)
+                item("Add Note", .note).keyboardShortcut("n", modifiers: [.command, .control])
+                item("Draw", .draw(.pen))
+                Divider()
+                item("Insert Pages from File…", .insertPages)
+            }
+            .disabled(!canEdit)
+            Group {
+                item("Extract Pages…", .extractPages)
+                item("Split into Files…", .splitPages)
+            }
+            .disabled(model.selection.kind != .pdf)
+            Group {
+                item("Rotate Left", .rotateLeft).keyboardShortcut("l", modifiers: .command)
+                item("Rotate Right", .rotateRight).keyboardShortcut("r", modifiers: .command)
+                item("Delete Pages…", .deletePages)
+                Divider()
+                item("Make Searchable (OCR)…", .makeSearchable)
+                item("Redact…", .redact)
+                item("Remove Hidden Information…", .removeHidden)
+                item("Reduce File Size…", .compress)
+                item("Password…", .passwords)
+            }
+            .disabled(!canEdit)
         }
     }
-}
 
-/// The items themselves, in a view of their own so they can watch the
-/// selected PDF's controller: whether there's a text selection and which page
-/// is current change without the app model hearing about it.
-private struct PDFMenuItems: View {
-    @ObservedObject var editor: PDFEditingController
-    let isPDF: Bool
-    let model: AppModel
-    @Binding var sidebarVisible: Bool
-
-    private var canMarkUp: Bool { isPDF && editor.hasTextSelection }
-
-    var body: some View {
-        Button("Highlight") { editor.addMarkup(.highlight) }
-            .keyboardShortcut("h", modifiers: [.command, .control])
-            .disabled(!canMarkUp)
-        Button("Underline") { editor.addMarkup(.underline) }
-            .keyboardShortcut("u", modifiers: [.command, .control])
-            .disabled(!canMarkUp)
-        Button("Strikethrough") { editor.addMarkup(.strikeOut) }
-            .disabled(!canMarkUp)
-        Button("Add Note…") { editor.addNote() }
-            .keyboardShortcut("n", modifiers: [.command, .control])
-            .disabled(!isPDF)
-        Button("Remove Markup in Selection") { editor.removeMarkupInSelection() }
-            .disabled(!canMarkUp)
-
-        Divider()
-
-        Button("Rotate Left") { editor.rotateTargetPages(by: -90) }
-            .keyboardShortcut("l", modifiers: .command)
-            .disabled(!isPDF)
-        Button("Rotate Right") { editor.rotateTargetPages(by: 90) }
-            .keyboardShortcut("r", modifiers: .command)
-            .disabled(!isPDF)
-
-        Divider()
-
-        Button("Move Page Up") { editor.moveCurrentPage(by: -1) }
-            .disabled(!isPDF || !editor.canMoveCurrentPageUp)
-        Button("Move Page Down") { editor.moveCurrentPage(by: 1) }
-            .disabled(!isPDF || !editor.canMoveCurrentPageDown)
-        Button("Insert Pages from File…") { model.insertPagesIntoPDF() }
-            .disabled(!isPDF)
-        Button("Export Pages…") { model.exportPDFPages() }
-            .disabled(!isPDF)
-        Button(editor.selectedPages.count > 1 ? "Delete Selected Pages" : "Delete Page") { editor.deleteTargetPages() }
-            .disabled(!isPDF || editor.pageCount <= 1)
-
-        Divider()
-
-        Button(sidebarVisible ? "Hide Thumbnails" : "Show Thumbnails") { sidebarVisible.toggle() }
-            .disabled(!isPDF)
+    private func item(_ title: String, _ command: PDFCommand) -> some View {
+        Button(title) { NotificationCenter.default.post(name: .pdfCommand, object: command) }
     }
-}
-
-extension PDFEditingController {
-    /// What the menu watches when no PDF is selected: attached to nothing, so
-    /// every item reads as unavailable.
-    static let inert = PDFEditingController()
 }

@@ -134,6 +134,16 @@ struct WordLineMetrics {
             content.length -= 1
             mark = NSRange(location: NSMaxRange(content), length: 1)
         }
+        // Settled before anything is measured: a picture on a line of its own
+        // would otherwise fall through to the paragraph mark after it, and be
+        // given the height of a line of text to stand in.
+        var picture = false
+        text.enumerateAttribute(.attachment, in: content, options: []) { value, _, stop in
+            guard value != nil else { return }
+            picture = true
+            stop.pointee = true
+        }
+        guard !picture else { return nil }
         guard let measured = Self.measure(text, content, skippingBlanks: true)
             ?? mark.flatMap({ Self.measure(text, $0, skippingBlanks: false) })
             ?? Self.measure(text, content, skippingBlanks: false)
@@ -148,13 +158,7 @@ struct WordLineMetrics {
         let string = text.string as NSString
         var line = WordLineMetrics()
         var measured = false
-        var picture = false
-        text.enumerateAttributes(in: range, options: []) { attributes, run, stop in
-            if attributes[.attachment] != nil {
-                picture = true
-                stop.pointee = true
-                return
-            }
+        text.enumerateAttributes(in: range, options: []) { attributes, run, _ in
             if skippingBlanks, string.substring(with: run).allSatisfy({ $0 == " " || $0 == "\t" }) { return }
             guard attributes[.wordHidden] == nil, let font = attributes[.font] as? NSFont else { return }
             // A stand-in for a font this Mac doesn't have is measured as the
@@ -172,8 +176,7 @@ struct WordLineMetrics {
             }
             measured = true
         }
-        // A picture's height is the text system's to know, not this.
-        return measured && !picture ? line : nil
+        return measured ? line : nil
     }
 
     /// The line's height and its baseline's distance from the top, under the

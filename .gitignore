@@ -23,3 +23,7 @@ sparkle_private_key*
 # Python bytecode from running the release tooling locally.
 __pycache__/
 *.pyc
+
+# Real PDFs to test against — kept out of the repository, since they are
+# usually someone's actual documents. See betterTextEditTests/Corpus/README.md.
+betterTextEditTests/Corpus/*.pdf

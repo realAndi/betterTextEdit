@@ -1,26 +1,40 @@
 import SwiftUI
 
+/// The rendered view of the Markdown being edited.
+///
+/// The parse belongs to the document's `MarkdownSession`, which redoes it off
+/// the main actor a beat after the typing stops; this only draws the result.
 struct MarkdownPreview: View {
-    let markdown: String
+    @ObservedObject var session: MarkdownSession
+    /// Where relative links and pictures start from.
+    let directory: URL?
+    /// Ticks or unticks the box on a line of the source.
+    let toggleTask: (Int) -> Void
+
     @ObservedObject private var themes = ThemeStore.shared
     @AppStorage(SettingsKey.windowSurface) private var surfaceRaw = WindowSurface.glass.rawValue
 
-    private var blocks: [MarkdownBlock] {
-        MarkdownParser.parse(markdown)
-    }
-
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                ForEach(blocks) { block in
-                    MarkdownBlockView(block: block)
+        ScrollViewReader { scroller in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(session.parsed.blocks) { block in
+                        MarkdownBlockView(block: block)
+                    }
                 }
+                .frame(maxWidth: 780, alignment: .leading)
+                .padding(.horizontal, 44)
+                .padding(.vertical, 34)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
-            .frame(maxWidth: 780, alignment: .leading)
-            .padding(.horizontal, 44)
-            .padding(.vertical, 34)
-            .frame(maxWidth: .infinity, alignment: .top)
+            .onReceive(session.sourceScrolled.removeDuplicates()) { line in
+                guard let block = session.parsed.blocks.last(where: { $0.line <= line }) ?? session.parsed.blocks.first
+                else { return }
+                scroller.scrollTo(block.id, anchor: .top)
+            }
+            .environment(\.openURL, OpenURLAction { follow($0, scroller) })
         }
+        .environment(\.markdownContext, MarkdownContext(directory: directory, toggleTask: toggleTask))
         // The preview follows the source pane exactly, so a split view reads as
         // one document rather than two panes from different apps: the theme's
         // ink either way, and a background only when the source has one. Under
@@ -32,104 +46,104 @@ struct MarkdownPreview: View {
     private var paintsCanvas: Bool {
         (WindowSurface(rawValue: surfaceRaw) ?? .glass) == .solid && !themes.current.followsSystem
     }
+
+    /// A link to a heading goes there, a link to a file opens it in a tab, and
+    /// a link to the web goes to the browser. Anything else — an address that
+    /// would set some other app going — does nothing.
+    private func follow(_ url: URL, _ scroller: ScrollViewProxy) -> OpenURLAction.Result {
+        if ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { return .systemAction }
+        if let file = MarkdownDocument.localFile(for: url, in: directory) {
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue
+            else { return .discarded }
+            AppModel.shared.open(file)
+            return .handled
+        }
+        guard url.scheme == nil, let slug = url.fragment(percentEncoded: false)?.lowercased(),
+              let heading = session.parsed.headings.first(where: { $0.slug == slug })
+        else { return .discarded }
+        withAnimation { scroller.scrollTo(heading.id, anchor: .top) }
+        return .handled
+    }
 }
 
+/// What the blocks need to know about the document they're in.
+private struct MarkdownContext {
+    var directory: URL?
+    var toggleTask: (Int) -> Void = { _ in }
+}
+
+private extension EnvironmentValues {
+    @Entry var markdownContext = MarkdownContext()
+}
+
+// MARK: - Blocks
+
 private struct MarkdownBlockView: View {
-    let block: MarkdownBlock
+    let block: MarkdownDocument.Block
 
     var body: some View {
         switch block.kind {
         case let .heading(level, text):
             VStack(alignment: .leading, spacing: 8) {
-                inlineText(text)
+                MarkdownText(text: text)
                     .font(headingFont(level))
                     .fontWeight(level < 3 ? .bold : .semibold)
+                    .accessibilityAddTraits(.isHeader)
                 if level <= 2 { Divider() }
             }
             .padding(.top, level == 1 ? 8 : 3)
 
         case let .paragraph(text):
-            inlineText(text)
+            MarkdownText(text: text)
                 .font(.body)
                 .lineSpacing(4)
-                .textSelection(.enabled)
 
-        case let .quote(text):
+        case let .quote(children):
             HStack(spacing: 14) {
                 RoundedRectangle(cornerRadius: 1)
                     .fill(.tertiary)
                     .frame(width: 3)
-                inlineText(text)
-                    .font(.body)
+                MarkdownBlocksView(blocks: children, spacing: 10)
                     .foregroundStyle(.secondary)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 4)
 
         case let .code(language, code):
-            VStack(alignment: .leading, spacing: 0) {
-                if !language.isEmpty {
-                    HStack {
-                        Text(language.uppercased())
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Color.secondary.opacity(0.08))
-                    Divider()
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    Text(code)
-                        .font(.system(.body, design: .monospaced))
-                        .textSelection(.enabled)
-                        .padding(14)
-                }
-            }
-            .background(Color.secondary.opacity(0.075))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(.separator.opacity(0.6))
-            }
+            MarkdownCodeView(language: language, code: code)
 
-        case let .list(items, ordered):
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 9) {
-                        Text(ordered ? "\(index + 1)." : "•")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .frame(width: 20, alignment: .trailing)
-                        inlineText(item)
-                            .textSelection(.enabled)
-                    }
-                    .font(.body)
-                }
-            }
+        case let .frontMatter(yaml):
+            Text(yaml)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
 
-        case .divider:
+        case let .list(ordered, items):
+            MarkdownListView(items: items, ordered: ordered)
+
+        case .rule:
             Divider().padding(.vertical, 5)
 
-        case let .table(headers, rows):
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
-                GridRow {
-                    ForEach(headers.indices, id: \.self) { index in
-                        inlineText(headers[index]).fontWeight(.semibold)
-                    }
+        case let .table(columns, header, rows):
+            MarkdownTableView(columns: columns, header: header, rows: rows)
+
+        case let .html(source):
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(MarkdownHTMLTag.images(in: source).enumerated()), id: \.offset) { _, piece in
+                    if case let .image(url, alt) = piece { MarkdownImage(url: url, alt: alt) }
                 }
-                Divider().gridCellUnsizedAxes(.horizontal)
-                ForEach(rows.indices, id: \.self) { rowIndex in
-                    GridRow {
-                        ForEach(headers.indices, id: \.self) { columnIndex in
-                            inlineText(rows[rowIndex].indices.contains(columnIndex) ? rows[rowIndex][columnIndex] : "")
-                        }
-                    }
-                }
+                let words = MarkdownHTMLTag.text(in: source)
+                if !words.isEmpty { Text(words).textSelection(.enabled) }
+            }
+
+        case let .footnote(label, text):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(label).").monospacedDigit()
+                MarkdownText(text: text)
             }
             .font(.callout)
-            .padding(12)
-            .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7))
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -145,157 +159,184 @@ private struct MarkdownBlockView: View {
         default: .subheadline
         }
     }
+}
 
-    private func inlineText(_ source: String) -> Text {
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace,
-            failurePolicy: .returnPartiallyParsedIfPossible
-        )
-        if let attributed = try? AttributedString(markdown: source, options: options) {
-            return Text(attributed)
+private struct MarkdownBlocksView: View {
+    let blocks: [MarkdownDocument.Block]
+    let spacing: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(blocks) { MarkdownBlockView(block: $0) }
         }
-        return Text(source)
     }
 }
 
-private struct MarkdownBlock: Identifiable {
-    enum Kind {
-        case heading(level: Int, text: String)
-        case paragraph(String)
-        case quote(String)
-        case code(language: String, code: String)
-        case list(items: [String], ordered: Bool)
-        case divider
-        case table(headers: [String], rows: [[String]])
+private struct MarkdownListView: View {
+    let items: [MarkdownDocument.Item]
+    let ordered: Bool
+    @Environment(\.markdownContext) private var context
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(items) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    marker(for: item)
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 20, alignment: .trailing)
+                    MarkdownBlocksView(blocks: item.blocks, spacing: 8)
+                }
+                .font(.body)
+            }
+        }
     }
 
-    let id = UUID()
-    let kind: Kind
+    @ViewBuilder
+    private func marker(for item: MarkdownDocument.Item) -> some View {
+        if let isDone = item.isDone {
+            Button { context.toggleTask(item.line) } label: {
+                Image(systemName: isDone ? "checkmark.square.fill" : "square")
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isDone ? "Done" : "Not done")
+            .accessibilityHint("Changes the task in the document")
+        } else {
+            Text(ordered ? "\(item.number)." : "•").monospacedDigit()
+        }
+    }
 }
 
-private enum MarkdownParser {
-    static func parse(_ source: String) -> [MarkdownBlock] {
-        let lines = source.components(separatedBy: .newlines)
-        var result: [MarkdownBlock] = []
-        var index = 0
+private struct MarkdownCodeView: View {
+    let language: String
+    let code: String
 
-        while index < lines.count {
-            let line = lines[index]
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                index += 1
-                continue
-            }
-
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                let marker = String(trimmed.prefix(3))
-                let language = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
-                index += 1
-                var code: [String] = []
-                while index < lines.count, !lines[index].trimmingCharacters(in: .whitespaces).hasPrefix(marker) {
-                    code.append(lines[index])
-                    index += 1
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !language.isEmpty {
+                HStack {
+                    Text(language.uppercased())
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
                 }
-                if index < lines.count { index += 1 }
-                result.append(MarkdownBlock(kind: .code(language: language, code: code.joined(separator: "\n"))))
-                continue
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Color.secondary.opacity(0.08))
+                Divider()
             }
-
-            if let heading = heading(from: trimmed) {
-                result.append(MarkdownBlock(kind: .heading(level: heading.level, text: heading.text)))
-                index += 1
-                continue
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(code)
+                    .font(.system(.body, design: .monospaced))
+                    .textSelection(.enabled)
+                    .padding(14)
             }
-
-            if trimmed == "---" || trimmed == "***" || trimmed == "___" {
-                result.append(MarkdownBlock(kind: .divider))
-                index += 1
-                continue
-            }
-
-            if trimmed.hasPrefix(">") {
-                var quote: [String] = []
-                while index < lines.count {
-                    let candidate = lines[index].trimmingCharacters(in: .whitespaces)
-                    guard candidate.hasPrefix(">") else { break }
-                    quote.append(String(candidate.dropFirst()).trimmingCharacters(in: .whitespaces))
-                    index += 1
-                }
-                result.append(MarkdownBlock(kind: .quote(quote.joined(separator: " "))))
-                continue
-            }
-
-            if let firstItem = listItem(from: trimmed) {
-                var items = [firstItem.text]
-                let ordered = firstItem.ordered
-                index += 1
-                while index < lines.count, let item = listItem(from: lines[index].trimmingCharacters(in: .whitespaces)), item.ordered == ordered {
-                    items.append(item.text)
-                    index += 1
-                }
-                result.append(MarkdownBlock(kind: .list(items: items, ordered: ordered)))
-                continue
-            }
-
-            if index + 1 < lines.count, isTableSeparator(lines[index + 1]) {
-                let headers = tableCells(line)
-                index += 2
-                var rows: [[String]] = []
-                while index < lines.count, lines[index].contains("|"), !lines[index].trimmingCharacters(in: .whitespaces).isEmpty {
-                    rows.append(tableCells(lines[index]))
-                    index += 1
-                }
-                result.append(MarkdownBlock(kind: .table(headers: headers, rows: rows)))
-                continue
-            }
-
-            var paragraph = [trimmed]
-            index += 1
-            while index < lines.count {
-                let next = lines[index].trimmingCharacters(in: .whitespaces)
-                if next.isEmpty || next.hasPrefix("#") || next.hasPrefix("```") || next.hasPrefix("~~~") || next.hasPrefix(">") || listItem(from: next) != nil {
-                    break
-                }
-                paragraph.append(next)
-                index += 1
-            }
-            result.append(MarkdownBlock(kind: .paragraph(paragraph.joined(separator: " "))))
         }
-
-        if result.isEmpty {
-            result.append(MarkdownBlock(kind: .paragraph("Nothing to preview yet.")))
+        .background(Color.secondary.opacity(0.075))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(.separator.opacity(0.6))
         }
-        return result
+    }
+}
+
+private struct MarkdownTableView: View {
+    let columns: [MarkdownDocument.Alignment]
+    let header: [AttributedString]
+    let rows: [[AttributedString]]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
+            row(header).fontWeight(.semibold)
+            Divider().gridCellUnsizedAxes(.horizontal)
+            ForEach(rows.indices, id: \.self) { row(rows[$0]) }
+        }
+        .font(.callout)
+        .padding(12)
+        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7))
     }
 
-    private static func heading(from line: String) -> (level: Int, text: String)? {
-        let hashes = line.prefix { $0 == "#" }.count
-        guard (1 ... 6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }
-        return (hashes, String(line.dropFirst(hashes + 1)))
-    }
-
-    private static func listItem(from line: String) -> (ordered: Bool, text: String)? {
-        if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") {
-            return (false, String(line.dropFirst(2)))
-        }
-        guard let dot = line.firstIndex(of: "."), dot < line.endIndex else { return nil }
-        let prefix = line[..<dot]
-        let after = line.index(after: dot)
-        guard !prefix.isEmpty, prefix.allSatisfy(\.isNumber), after < line.endIndex, line[after] == " " else { return nil }
-        return (true, String(line[line.index(after: after)...]))
-    }
-
-    private static func isTableSeparator(_ line: String) -> Bool {
-        let cells = tableCells(line)
-        return !cells.isEmpty && cells.allSatisfy { cell in
-            let value = cell.replacingOccurrences(of: ":", with: "").trimmingCharacters(in: .whitespaces)
-            return value.count >= 3 && value.allSatisfy { $0 == "-" }
+    private func row(_ cells: [AttributedString]) -> some View {
+        GridRow {
+            ForEach(columns.indices, id: \.self) { column in
+                MarkdownText(text: cells[column])
+                    .gridColumnAlignment(alignment(of: columns[column]))
+            }
         }
     }
 
-    private static func tableCells(_ line: String) -> [String] {
-        line.trimmingCharacters(in: CharacterSet(charactersIn: "| "))
-            .split(separator: "|", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+    private func alignment(of column: MarkdownDocument.Alignment) -> HorizontalAlignment {
+        switch column {
+        case .left: .leading
+        case .center: .center
+        case .right: .trailing
+        }
+    }
+}
+
+// MARK: - Text and pictures
+
+/// A run of text, with any pictures in it given lines of their own.
+private struct MarkdownText: View {
+    let text: AttributedString
+
+    var body: some View {
+        let pieces = text.markdownPieces
+        if pieces.count == 1, case let .text(only) = pieces[0] {
+            Text(only).textSelection(.enabled)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                    switch piece {
+                    case let .text(text): Text(text).textSelection(.enabled)
+                    case let .image(url, alt): MarkdownImage(url: url, alt: alt)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct MarkdownImage: View {
+    let url: URL
+    let alt: String
+    @Environment(\.markdownContext) private var context
+    @State private var image: NSImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: image.size.width)
+                    .accessibilityLabel(alt)
+            } else if failed {
+                Label(alt.isEmpty ? url.lastPathComponent : alt, systemImage: "photo")
+                    .foregroundStyle(.secondary)
+                    .help("“\(url.relativeString)” couldn’t be loaded")
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .task(id: url) {
+            let loaded = await Self.load(url, in: context.directory)
+            guard !Task.isCancelled else { return }
+            image = loaded
+            failed = loaded == nil
+        }
+    }
+
+    private static func load(_ url: URL, in directory: URL?) async -> NSImage? {
+        if let file = MarkdownDocument.localFile(for: url, in: directory) {
+            let data = await Task.detached { try? Data(contentsOf: file, options: .mappedIfSafe) }.value
+            return data.flatMap(NSImage.init(data:))
+        }
+        guard ["http", "https"].contains(url.scheme?.lowercased()),
+              let (data, _) = try? await URLSession.shared.data(from: url)
+        else { return nil }
+        return NSImage(data: data)
     }
 }

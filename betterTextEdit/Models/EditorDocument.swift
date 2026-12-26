@@ -1,6 +1,13 @@
 import AppKit
+import Combine
 import Foundation
 import PDFKit
+
+/// A caret and a scroll position. Not published: nothing is drawn from it.
+final class EditorPlace {
+    var selection = NSRange(location: 0, length: 0)
+    var origin = NSPoint.zero
+}
 
 @MainActor
 final class EditorDocument: ObservableObject, Identifiable {
@@ -43,7 +50,12 @@ final class EditorDocument: ObservableObject, Identifiable {
 
     let id = UUID()
     @Published private(set) var kind: Kind = .plain
-    @Published var text: String { didSet { scheduleDetection() } }
+    @Published var text: String {
+        didSet {
+            scheduleDetection()
+            scheduleDraft()
+        }
+    }
     @Published var previewMode: PreviewMode = .split
     @Published var cursorLine = 1
     @Published var cursorColumn = 1
@@ -62,12 +74,8 @@ final class EditorDocument: ObservableObject, Identifiable {
     /// Formatting state for the toolbar and the Format menu.
     let formatting = RichTextController()
 
-    /// The PDF's view, its undo history, and everything done to its pages and
-    /// markup — plus text-recognition progress, for PDFs and images alike.
-    let pdfEditing = PDFEditingController()
-
-    /// True once a PDF's pages, markup, or form fields have been changed.
-    @Published private(set) var pdfIsEdited = false
+    /// Reading the text off a scan or a picture, while that's under way.
+    let recognition = TextRecognition()
 
     /// Set once the user has been told what a lossy save format will drop and
     /// has chosen to keep going.
@@ -93,7 +101,36 @@ final class EditorDocument: ObservableObject, Identifiable {
     /// `unsupportedFeatures`, so they're asked once rather than on every ⌘S.
     var acceptsFeatureLoss = false
 
+    /// Where the caret and the scroll were, so that coming back to this tab is
+    /// coming back to the same place. The editor view is built afresh each time
+    /// a tab is shown, and would otherwise start over.
+    let place = EditorPlace()
+
+    /// The Markdown in this document, parsed for the preview and the outline.
+    let markdown = MarkdownSession()
+
+    /// How the file on disk stands against what was last read or written here.
+    enum DiskState {
+        case current
+        /// Something else has written it, and there are changes here too.
+        case changed
+        case missing
+    }
+
+    @Published private(set) var diskState = DiskState.current
+    private var stamp: FileStamp?
+    private var watcher: FileWatcher?
+
+    private var draftID = UUID()
+    private var draftTask: Task<Void, Never>?
+    private var hasDraft = false
+
     private(set) var pdf: PDFDocument?
+
+    /// Editing state for a PDF: the file's bytes, the runs on the page, and
+    /// the undo stack. Nil for everything that isn't a PDF.
+    private(set) var pdfSession: PDFEditSession?
+    private var pdfObserver: AnyCancellable?
     private(set) var image: ImageDocument?
     private(set) var pageLayout = PageLayout()
     private(set) var documentAttributes: [NSAttributedString.DocumentAttributeKey: Any] = [:]
@@ -158,6 +195,21 @@ final class EditorDocument: ObservableObject, Identifiable {
         return document
     }
 
+    /// Creates a PDF that has never been on disk — a document assembled out of
+    /// scans rather than opened.
+    ///
+    /// It has no `url`, so Save asks where to put it like any other untitled
+    /// document, and it counts as modified from the moment it exists: nothing
+    /// has been *edited*, but closing the tab would throw away the only copy of
+    /// what was scanned.
+    static func pdf(_ data: Data, name: String) -> EditorDocument? {
+        guard let pdf = PDFDocument(data: data) else { return nil }
+        let document = EditorDocument(untitledName: name)
+        document.load(pdf, data: data, from: nil)
+        document.isUnsaved = true
+        return document
+    }
+
     /// Creates an unsaved Markdown document — what converting a formatted
     /// document or a PDF produces.
     static func markdown(_ text: String, name: String) -> EditorDocument {
@@ -165,6 +217,7 @@ final class EditorDocument: ObservableObject, Identifiable {
         document.languageOverride = .markdown
         document.previewMode = .split
         document.persistedText = ""
+        document.scheduleDraft()
         return document
     }
 
@@ -239,11 +292,34 @@ final class EditorDocument: ObservableObject, Identifiable {
         objectWillChange.send()
     }
 
+    /// True for a document whose contents exist only here — a PDF made out of
+    /// scans, which has never been written anywhere.
+    ///
+    /// Not the same as having no `url`, which a PDF also has when it is one
+    /// this engine refuses to write into. One of those is read-only and this
+    /// one is merely unsaved, and the status bar has to be able to tell them
+    /// apart.
+    private(set) var isUnsaved = false
+
     var isModified: Bool {
         switch kind {
         case .plain: text != persistedText || textFormatIsEdited
         case .rich: richIsEdited
-        case .pdf: pdfIsEdited
+        case .pdf: isUnsaved || (pdfSession?.hasChanges ?? false)
+        case .image: false
+        }
+    }
+
+    /// Whether Save has anything it can write. A document still being read, or
+    /// one that failed to open, is a placeholder standing in for the file on
+    /// disk — writing its empty text back would wipe out the real thing.
+    var canBeSaved: Bool {
+        guard !isLoading, errorMessage == nil else { return false }
+        return switch kind {
+        case .plain, .rich: true
+        // A PDF whose edits can't be written back is open to read, not to
+        // save — see `PDFEditSession.blockedReason`.
+        case .pdf: pdfSession?.canEdit == true
         case .image: false
         }
     }
@@ -335,15 +411,8 @@ final class EditorDocument: ObservableObject, Identifiable {
             // too — saving over it would delete pictures we never even saw.
             url = RichTextWriter.canWrite(source) && !hasUnreadableImages ? source : nil
 
-        case let .pdf(document):
-            kind = .pdf
-            languageOverride = .pdf
-            pdf = document
-            pdfIsEdited = false
-            pdfEditing.attach(document) { [weak self] in self?.markPDFEdited() }
-            // Annotations, form fields, and page changes are written straight
-            // back — unless the file can't be, in which case Save asks where.
-            url = FileManager.default.isWritableFile(atPath: source.path) ? source : nil
+        case let .pdf(document, data, password):
+            load(document, data: data, password: password, from: source)
 
         case let .image(document):
             kind = .image
@@ -352,7 +421,192 @@ final class EditorDocument: ObservableObject, Identifiable {
             url = nil
         }
 
+        followFile()
         objectWillChange.send()
+    }
+
+    // MARK: - The file on disk
+
+    /// Takes the file as it is now for the one this document matches, and
+    /// watches for that to stop being true.
+    private func followFile() {
+        diskState = .current
+        stamp = url.flatMap(FileStamp.init)
+        watcher = url.map { url in FileWatcher(url) { [weak self] in self?.checkDisk() } }
+    }
+
+    /// Catches up with the file, if something else has written it. With no
+    /// changes here the new text simply appears; with some, the choice is the
+    /// user's, and the banner over the editor puts it to them.
+    func checkDisk() {
+        guard let url, !isLoading, errorMessage == nil else { return }
+        guard let now = FileStamp(url) else {
+            diskState = .missing
+            return
+        }
+        guard now != stamp else {
+            if diskState == .missing { diskState = .current }
+            return
+        }
+        guard kind == .plain else {
+            diskState = .changed
+            return
+        }
+        Task {
+            guard let (text, format) = try? await Self.read(url, like: textFormat), url == self.url else { return }
+            if !isModified || text == self.text {
+                adopt(text, format)
+            } else if text != persistedText {
+                diskState = .changed
+                return
+            }
+            stamp = now
+            diskState = .current
+        }
+    }
+
+    /// Takes the text on disk in place of what's here. The editor makes it a
+    /// change like any other, so Undo brings back what it replaced.
+    func revertToDisk() {
+        guard let url, kind == .plain else { return }
+        Task {
+            guard let (text, format) = try? await Self.read(url, like: textFormat), url == self.url else { return }
+            adopt(text, format)
+            stamp = FileStamp(url)
+            diskState = .current
+        }
+    }
+
+    /// Settles a conflict in favour of what's here: the next save goes over the
+    /// file as it now stands.
+    func keepOverDisk() {
+        stamp = url.flatMap(FileStamp.init)
+        diskState = .current
+    }
+
+    /// Whether saving now would write over somebody else's changes.
+    func wouldOverwriteChanges() -> Bool {
+        guard let url, let stamp, let now = FileStamp(url), now != stamp else { return false }
+        // The same words written again are nobody's change.
+        if kind == .plain, let data = try? Data(contentsOf: url),
+           let (text, _) = try? TextFileFormat.decode(data, as: Self.knownEncoding(textFormat)) {
+            return text != persistedText
+        }
+        return true
+    }
+
+    private func adopt(_ text: String, _ format: TextFileFormat) {
+        persistedText = text
+        if self.text != text { self.text = text }
+        textFormat = format
+        textFormatIsEdited = false
+        discardDraft()
+    }
+
+    private static func read(_ url: URL, like format: TextFileFormat) async throws -> (String, TextFileFormat) {
+        let payload = try await DocumentImporter.loadPlainText(url, encoding: knownEncoding(format))
+        guard case let .plain(text) = payload.content else { throw DocumentImporter.ImportError.notText }
+        return (text, payload.textFormat)
+    }
+
+    /// An encoding other than UTF-8 was either marked in the file or settled by
+    /// the user, so it's kept to rather than guessed at again.
+    private static func knownEncoding(_ format: TextFileFormat) -> TextFileFormat.Encoding? {
+        format.encoding == .utf8 ? nil : format.encoding
+    }
+
+    // MARK: - Drafts
+
+    /// Puts unsaved text somewhere safe once the typing pauses. See `DraftStore`.
+    private func scheduleDraft() {
+        guard kind == .plain, !isLoading else { return }
+        draftTask?.cancel()
+        draftTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.updateDraft()
+        }
+    }
+
+    private func updateDraft() {
+        guard kind == .plain, isModified else { return discardDraft() }
+        hasDraft = true
+        DraftStore.standard.enqueue(.save(DraftStore.Draft(
+            id: draftID,
+            path: url?.path,
+            name: untitledName,
+            text: text,
+            language: chosenLanguage?.rawValue ?? languageOverride?.rawValue,
+            encoding: textFormat.encoding.rawValue,
+            byteOrderMark: textFormat.byteOrderMark,
+            lineEnding: textFormat.lineEnding.rawValue,
+            fileModified: stamp?.modified
+        )))
+    }
+
+    func discardDraft() {
+        draftTask?.cancel()
+        guard hasDraft else { return }
+        hasDraft = false
+        DraftStore.standard.enqueue(.remove(draftID))
+    }
+
+    /// Picks up where a session that ended badly left off: the draft's text,
+    /// unsaved, over the file it belongs to. `nil` when there's nothing in it
+    /// the file doesn't already have.
+    static func restored(from draft: DraftStore.Draft) -> EditorDocument? {
+        var format = TextFileFormat()
+        format.encoding = TextFileFormat.Encoding(rawValue: draft.encoding) ?? .utf8
+        format.byteOrderMark = draft.byteOrderMark
+        format.lineEnding = TextFileFormat.LineEnding(rawValue: draft.lineEnding) ?? .lf
+
+        let file = draft.path.map { URL(fileURLWithPath: $0) }
+        let original = file.flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? TextFileFormat.decode($0, as: knownEncoding(format)).0 }
+        guard draft.text != original ?? "" else { return nil }
+
+        // A file that has gone leaves an untitled document with its name.
+        let document = EditorDocument(
+            text: draft.text,
+            url: original == nil ? nil : file,
+            untitledName: file?.lastPathComponent ?? draft.name
+        )
+        document.draftID = draft.id
+        document.hasDraft = true
+        document.persistedText = original ?? ""
+        document.textFormat = format
+        document.textFormatIsEdited = false
+        document.chosenLanguage = draft.language.flatMap(FileLanguage.init(rawValue:))
+        if document.languageWasDetected { document.detectNow() }
+        document.followFile()
+        if original != nil, let modified = draft.fileModified, modified != document.stamp?.modified {
+            document.diskState = .changed
+        }
+        return document
+    }
+
+    /// Takes on a PDF, whether it was read from a file or made here.
+    ///
+    /// `source` is where Save writes back to, and is nil for a document that
+    /// has never been anywhere.
+    private func load(_ pdf: PDFDocument, data: Data, password: String = "", from source: URL?) {
+        kind = .pdf
+        languageOverride = .pdf
+        self.pdf = pdf
+        let session = PDFEditSession(data: data, document: pdf, password: password)
+        pdfSession = session
+        // Whether Save can write back where it came from is the same
+        // question as whether the file can be edited at all: a damaged or
+        // encrypted PDF is shown, never written over.
+        url = session?.canEdit == true || session?.needsOwnerPassword == true ? source : nil
+        // The session owns the document once editing starts, and the tab's
+        // modified dot has to follow it.
+        pdfObserver = session?.objectWillChange.sink { [weak self] in
+            Task { @MainActor in
+                self?.pdf = self?.pdfSession?.document
+                self?.objectWillChange.send()
+            }
+        }
     }
 
     // MARK: - Editing
@@ -362,26 +616,13 @@ final class EditorDocument: ObservableObject, Identifiable {
         richIsEdited = true
     }
 
-    func markPDFEdited() {
-        guard !pdfIsEdited else { return }
-        pdfIsEdited = true
-    }
-
-    /// A PDF has no format to change on the way out, so saving it anywhere —
-    /// back in place, or somewhere new with Save As — makes that file the one
-    /// this tab is.
-    func markPDFSaved(at url: URL) {
-        self.url = url
-        pdfIsEdited = false
-        objectWillChange.send()
-    }
-
     func markSaved(at url: URL) {
         self.url = url
         sourceURL = sourceURL ?? url
         persistedText = text
         richIsEdited = false
         textFormatIsEdited = false
+        isUnsaved = false
         if kind == .plain {
             // Once the text has a real home, the file on disk defines the language.
             languageOverride = nil
@@ -394,6 +635,8 @@ final class EditorDocument: ObservableObject, Identifiable {
             // written as — not what it was originally opened from.
             importedFormat = DocumentImporter.format(for: url)
         }
+        followFile()
+        discardDraft()
         objectWillChange.send()
     }
 }

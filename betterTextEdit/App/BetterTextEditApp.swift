@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private weak var model: AppModel?
     private var tabCycleMonitor: Any?
     private var hasOfferedUntitledDocument = false
+    private var hasRestoredDrafts = false
 
     @MainActor
     func applicationDidFinishLaunching(_: Notification) {
@@ -112,6 +113,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     func connect(to model: AppModel) {
         self.model = model
+        if !hasRestoredDrafts {
+            hasRestoredDrafts = true
+            model.restoreDrafts()
+        }
         for url in pendingURLs {
             model.open(url)
         }
@@ -150,41 +155,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Quitting with unsaved work runs the review every Mac app runs: Review
+    /// Changes walks the dirty documents one at a time, Discard Changes gives
+    /// them all up, Cancel calls the whole thing off.
+    ///
+    /// `.terminateNow` / `.terminateCancel` rather than `.terminateLater`,
+    /// because `NSAlert.runModal()` has already finished asking by the time
+    /// this returns — there is nothing left to wait for, and a reply posted
+    /// later is a reply that can be forgotten to post.
+    @MainActor
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-        guard model?.hasUnsavedDocuments == true else { return .terminateNow }
-
-        let alert = NSAlert()
-        alert.messageText = "Do you want to quit without saving?"
-        alert.informativeText = "You have files with unsaved changes. Your changes will be lost if you don’t save them."
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Quit Without Saving")
-        return alert.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        guard let model, model.hasUnsavedDocuments else { return .terminateNow }
+        guard model.reviewUnsavedChanges(before: .quitting) else { return .terminateCancel }
+        // Anything still unsaved was let go on purpose, so it shouldn't be back
+        // at the next launch.
+        DraftStore.standard.finish(.removeAll)
+        return .terminateNow
     }
 }
 
 struct EditorCommands: Commands {
     @ObservedObject var model: AppModel
     @ObservedObject private var themes = ThemeStore.shared
+    @ObservedObject private var recents = RecentDocuments.shared
     @ObservedObject private var updater = UpdaterService.shared
     @AppStorage(SettingsKey.wordWrap) private var wordWrap = false
     @AppStorage(SettingsKey.fontSize) private var fontSize = EditorMetrics.defaultFontSize
     @AppStorage(SettingsKey.sidebarVisible) private var sidebarVisible = false
 
+    // Every one of these reads `model.selection` rather than
+    // `model.selectedDocument`: `kind`, `language` and the rest are published
+    // by the document, and a `Commands` struct observing only the model never
+    // hears them. `AppModel` watches the selected document and republishes the
+    // answers, so picking Markdown by hand lights up View ▸ Preview there and
+    // then instead of whenever something unrelated next touches the model.
+
     private var hasPreview: Bool {
-        model.selectedDocument?.supportsPreview == true
+        model.selection.supportsPreview
     }
 
     private var isRich: Bool {
-        model.selectedDocument?.kind == .rich
+        model.selection.kind == .rich
+    }
+
+    /// Markdown with its source on screen to edit.
+    private var isMarkdown: Bool {
+        guard let document = model.selectedDocument else { return false }
+        return document.previewKind == .markdown && document.previewMode != .preview
+    }
+
+    /// Bold means bold whichever kind of document is open: formatting in one
+    /// that has it, and asterisks in one that's spelled with them.
+    private func format(_ command: MarkdownCommand, rich: (RichTextController) -> Void = { _ in }) {
+        if let formatting {
+            rich(formatting)
+        } else {
+            NotificationCenter.default.post(name: .editorMarkdownCommand, object: command)
+        }
     }
 
     private var isPDF: Bool {
-        model.selectedDocument?.kind == .pdf
+        model.selection.kind == .pdf
     }
 
     private var isSVG: Bool {
-        model.selectedDocument?.isSVG == true
+        model.selection.isSVG
     }
 
     private var isImage: Bool {
@@ -192,8 +227,14 @@ struct EditorCommands: Commands {
     }
 
     private var canSave: Bool {
-        guard let kind = model.selectedDocument?.kind else { return false }
-        return kind == .plain || kind == .rich || kind == .pdf
+        model.selection.canBeSaved
+    }
+
+    /// True for the tabs where ⌘+ and ⌘- mean zoom rather than type size — a
+    /// page and a picture, both of which are shown at a scale rather than set
+    /// in a font.
+    private var zooms: Bool {
+        model.selection.kind == .pdf || model.selection.kind == .image
     }
 
     private var formatting: RichTextController? {
@@ -231,6 +272,25 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("o", modifiers: .command)
             Button("Open Folder…") { model.chooseSidebarFolder() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            recentMenu
+
+            Divider()
+
+            // Three ways into the same review sheet, because they are three
+            // ways of getting paper into a Mac and not three features: a folder
+            // of pictures, a scanner, and a phone held over the page.
+            Button("Combine Files into PDF…") { model.combineFiles() }
+            Button("New PDF from Images…") { model.newPDFFromImages() }
+            Button("Import from Scanner…") { model.newPDFFromScanner() }
+            Button("Capture Pages…") { model.newPDFFromCapture() }
+
+            Divider()
+
+            // Nothing to do with the open document, and deliberately not on
+            // the PDF toolbar for that reason: what it works on is a folder,
+            // and the one thing it must never be mistaken for is an edit to
+            // what is on screen.
+            Button("Batch Process Folder…") { model.batchProcessFolder() }
 
             Divider()
 
@@ -292,12 +352,7 @@ struct EditorCommands: Commands {
 
             Divider()
 
-            Button("Bigger") { fontSize = EditorMetrics.bigger(than: fontSize) }
-                .keyboardShortcut("+", modifiers: .command)
-            Button("Smaller") { fontSize = EditorMetrics.smaller(than: fontSize) }
-                .keyboardShortcut("-", modifiers: .command)
-            Button("Actual Size") { fontSize = EditorMetrics.defaultFontSize }
-                .keyboardShortcut("0", modifiers: .command)
+            zoomItems
 
             Divider()
         }
@@ -318,15 +373,22 @@ struct EditorCommands: Commands {
 
             Divider()
 
-            Button("Bold") { formatting?.toggleBold() }
+            Button("Bold") { format(.bold) { $0.toggleBold() } }
                 .keyboardShortcut("b", modifiers: .command)
-                .disabled(!isRich)
-            Button("Italic") { formatting?.toggleItalic() }
+                .disabled(!isRich && !isMarkdown)
+            Button("Italic") { format(.italic) { $0.toggleItalic() } }
                 .keyboardShortcut("i", modifiers: .command)
-                .disabled(!isRich)
+                .disabled(!isRich && !isMarkdown)
             Button("Underline") { formatting?.toggleUnderline() }
                 .keyboardShortcut("u", modifiers: .command)
                 .disabled(!isRich)
+            Button("Strikethrough") { format(.strikethrough) }
+                .disabled(!isMarkdown)
+            Button("Code") { format(.code) }
+                .disabled(!isMarkdown)
+            Button("Link") { format(.link) }
+                .keyboardShortcut("k", modifiers: .command)
+                .disabled(!isMarkdown)
 
             Divider()
 
@@ -353,7 +415,7 @@ struct EditorCommands: Commands {
 
             Button("Format JSON") { model.formatSelectedJSON() }
                 .keyboardShortcut("f", modifiers: [.command, .option, .shift])
-                .disabled(model.selectedDocument?.language != .json)
+                .disabled(model.selection.language != .json)
         }
 
         // The Window menu, where macOS keeps tab navigation.
@@ -385,8 +447,19 @@ struct EditorCommands: Commands {
             Button("Extract Text from PDF") { model.extractTextFromPDF() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(!isPDF)
+            // The same reading, written straight out to a file rather than into
+            // a tab: what a word processor is being handed is the outline, and
+            // Rich Text is the format that carries one everywhere.
+            Button("Export as RTF…") { model.exportPDFAsRTF() }
+                .disabled(!isPDF)
+            Button("Export Pages as Images…") { model.exportPDFPagesAsImages() }
+                .disabled(!isPDF)
+            Button("Export All Images…") { model.exportAllPDFImages() }
+                .disabled(!isPDF)
             Button("Convert to Markdown") { model.convertToMarkdown() }
                 .disabled(!isRich && !isPDF)
+            Button("Copy Markdown as Rich Text") { model.copyMarkdownAsRichText() }
+                .disabled(model.selectedDocument?.previewKind != .markdown)
             Button("Recognise Text in Image") { model.recognizeTextInImage() }
                 .disabled(!isImage)
 
@@ -395,6 +468,62 @@ struct EditorCommands: Commands {
             Button("Export SVG as PNG…") { model.exportSVGAsPNG() }
                 .disabled(!isSVG)
         }
+    }
+
+    /// ⌘+, ⌘- and ⌘0, aimed at whatever the selected tab actually shows.
+    ///
+    /// A page and a picture are shown at a scale, so the three zoom; text is
+    /// set in a font, so they change its size. Both the names and the targets
+    /// follow the selection, because a menu item that says Bigger and quietly
+    /// resizes a font the visible document doesn't use is worse than one that
+    /// is simply missing.
+    ///
+    /// The zooming half goes out as a notification rather than writing the
+    /// stored zoom itself: stepping up out of "fit" has to carry on from the
+    /// size the page is *being shown at*, and only the viewer knows that. ⌘0
+    /// fits rather than going to 100% — for a document you are reading, the
+    /// page in the window is the useful place to get back to, and it is what
+    /// Acrobat's ⌘0 does. 100% stays a click away on the bar underneath, which
+    /// is where ⌘9 would have gone had the Window menu not already spent it on
+    /// the ninth tab.
+    @ViewBuilder
+    private var zoomItems: some View {
+        if zooms {
+            Button("Zoom In") { NotificationCenter.default.post(name: .editorZoomIn, object: nil) }
+                .keyboardShortcut("+", modifiers: .command)
+            Button("Zoom Out") { NotificationCenter.default.post(name: .editorZoomOut, object: nil) }
+                .keyboardShortcut("-", modifiers: .command)
+            Button("Zoom to Fit") { NotificationCenter.default.post(name: .editorZoomToFit, object: nil) }
+                .keyboardShortcut("0", modifiers: .command)
+        } else {
+            Button("Bigger") { fontSize = EditorMetrics.bigger(than: fontSize) }
+                .keyboardShortcut("+", modifiers: .command)
+            Button("Smaller") { fontSize = EditorMetrics.smaller(than: fontSize) }
+                .keyboardShortcut("-", modifiers: .command)
+            Button("Actual Size") { fontSize = EditorMetrics.defaultFontSize }
+                .keyboardShortcut("0", modifiers: .command)
+        }
+    }
+
+    /// The files opened lately, straight under Open… where every Mac app keeps
+    /// them.
+    ///
+    /// The whole submenu goes dim when the list is empty rather than opening
+    /// onto a lone Clear Menu with nothing to clear.
+    private var recentMenu: some View {
+        let entries = recents.entries
+        return Menu("Open Recent") {
+            ForEach(entries) { entry in
+                Button(entry.name) { model.openRecent(entry.url) }
+                    .help(entry.location)
+            }
+
+            if !entries.isEmpty {
+                Divider()
+                Button("Clear Menu") { recents.clear() }
+            }
+        }
+        .disabled(entries.isEmpty)
     }
 
     /// Switching theme without a trip to Settings. Grouped the way the gallery
@@ -436,4 +565,20 @@ struct EditorCommands: Commands {
 
 extension Notification.Name {
     static let editorShowFind = Notification.Name("betterTextEdit.editorShowFind")
+    /// Carries a `MarkdownCommand`.
+    static let editorMarkdownCommand = Notification.Name("betterTextEdit.editorMarkdownCommand")
+    /// Carries the one-based line to go to.
+    static let editorGoToLine = Notification.Name("betterTextEdit.editorGoToLine")
+
+    // The View menu's zoom items, for the viewers that answer them. A menu item
+    // has no view to aim at, so — exactly as ⌘F does — every viewer is told and
+    // the one on screen acts.
+    static let editorZoomIn = Notification.Name("betterTextEdit.editorZoomIn")
+    static let editorZoomOut = Notification.Name("betterTextEdit.editorZoomOut")
+    static let editorZoomToFit = Notification.Name("betterTextEdit.editorZoomToFit")
+}
+
+/// Formatting the Format menu can apply to Markdown source.
+enum MarkdownCommand {
+    case bold, italic, strikethrough, code, link
 }

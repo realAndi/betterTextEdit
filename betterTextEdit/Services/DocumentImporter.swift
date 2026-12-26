@@ -77,7 +77,11 @@ enum DocumentImporter {
         enum Content {
             case plain(String)
             case rich(NSAttributedString)
-            case pdf(PDFDocument)
+            /// The document *and* the bytes it was read from. Editing a PDF
+            /// in place rewrites the original file, so the original file is
+            /// what has to be kept — `PDFDocument.dataRepresentation()` is
+            /// PDFKit's own re-serialisation, not the bytes that came in.
+            case pdf(PDFDocument, Data, password: String)
             case image(ImageDocument)
         }
 
@@ -351,14 +355,20 @@ enum DocumentImporter {
     @MainActor
     private static func loadPDF(_ url: URL) throws -> Payload {
         try accessing(url) {
-            guard let document = PDFDocument(url: url) else { throw ImportError.notText }
-            // Ask for the password rather than refuse. Once unlocked, the
-            // document stays encrypted with that password when it's saved.
-            if document.isLocked, !PDFPasswordPrompt.unlock(document, name: url.lastPathComponent) {
-                throw ImportError.lockedPDF
+            // Read rather than map: these bytes outlive the call, and are the
+            // base an edit is appended to.
+            let data = try Data(contentsOf: url)
+            guard let document = PDFDocument(data: data) else { throw ImportError.notText }
+            var password = ""
+            if document.isLocked {
+                guard let given = PDFPasswordPrompt.ask(for: url.lastPathComponent, accepting: document.unlock(withPassword:))
+                else { throw ImportError.lockedPDF }
+                password = given
             }
             guard document.pageCount > 0 else { throw ImportError.noTextFound("PDF") }
-            return Payload(content: .pdf(document), language: .pdf, format: .pdf)
+            // Unlocking only clears PDFKit's *view* of the document: the bytes
+            // handed on are still the protected ones, so the password goes too.
+            return Payload(content: .pdf(document, data, password: password), language: .pdf, format: .pdf)
         }
     }
 

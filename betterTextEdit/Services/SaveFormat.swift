@@ -181,28 +181,35 @@ enum SaveFormat: Hashable {
         case section(String)
     }
 
-    static func items(for kind: EditorDocument.Kind) -> [Item] {
+    static func items(for kind: EditorDocument.Kind, isMarkdown: Bool = false) -> [Item] {
         switch kind {
-        case .plain:
-            [.format(.automatic)]
-                + TextFormatCatalog.groups.flatMap { group in
-                    [Item.section(group.title)] + group.formats.map { Item.format(.text($0)) }
-                }
-                + [.section("Documents"), .format(.word), .format(.richText), .format(.openDocument), .format(.pdf)]
-
+        case .plain: plainItems(isMarkdown: isMarkdown)
+        // Formatted first: these are the ones that keep the document intact.
         case .rich:
-            // Formatted first: these are the ones that keep the document intact.
             [.format(.word), .format(.richText), .format(.richTextBundle), .format(.openDocument),
-             .format(.webPage), .format(.pdf), .format(.word97)]
-                + [
-                    .section("Text"),
-                    .format(.text(TextFormatCatalog.plainText)),
-                    .format(.text(TextFormatCatalog.markdown)),
-                ]
-
-        case .pdf, .image:
-            []
+             .format(.webPage), .format(.pdf), .format(.word97),
+             .section("Text"),
+             .format(.text(TextFormatCatalog.plainText)),
+             .format(.text(TextFormatCatalog.markdown))]
+        case .pdf, .image: []
         }
+    }
+
+    /// Built a step at a time: as one long sum, it's more than older compilers
+    /// will work out the type of.
+    private static func plainItems(isMarkdown: Bool) -> [Item] {
+        var items: [Item] = [.format(.automatic)]
+        for group in TextFormatCatalog.groups {
+            items.append(.section(group.title))
+            // Markdown becomes a real web page, below. Offering its bare
+            // characters under `.html` as well would only be a trap.
+            for format in group.formats where !(isMarkdown && format.language == .html) {
+                items.append(.format(.text(format)))
+            }
+        }
+        items += [.section("Documents"), .format(.word), .format(.richText), .format(.openDocument), .format(.pdf)]
+        if isMarkdown { items.append(.format(.webPage)) }
+        return items
     }
 
     static func options(for kind: EditorDocument.Kind) -> [SaveFormat] {

@@ -8,6 +8,72 @@ notes are written.
 Headings and bullets carry across; keep entries short and in plain language,
 since they're read by someone deciding whether to click Install.
 
+## Unreleased
+
+### Markdown
+
+- Return carries on a list, a task list or a quotation, and Tab and Shift-Tab
+  nest list items. ⌘B, ⌘I and ⌘K work in Markdown.
+- The preview shows nested lists, pictures, footnotes, table alignment and
+  front matter, follows the source as you scroll, and has task boxes you can
+  tick.
+- Saving Markdown as Word, PDF, Rich Text or OpenDocument now gives a formatted
+  document instead of the raw text, and it can be saved as a web page. Printing
+  works the same way.
+- Copy Markdown as Rich Text, for pasting into an email.
+- An outline and a word count in the status bar. Long lines wrap by default.
+- Converting Word documents to Markdown keeps heading levels, quotations, task
+  lists, and lists nested under numbered items.
+
+### PDFs
+
+- Edit the page itself. Retype a paragraph and it rewraps in its own font;
+  move, resize, replace or delete a picture; find and replace throughout.
+- Editing keeps a paragraph's styling, letter by letter: bold and italic words,
+  colours, sizes, raised figures, letter spacing and justified lines all stay.
+  Underlines, highlights and links move with their words.
+- Select part of a paragraph to change the font, size or colour of just that.
+- A letter the PDF's own font doesn't have is set in the closest one on your
+  Mac, including the fonts that come with Microsoft Office and LibreOffice.
+  Bold stays bold and italic stays italic, and the rest of the paragraph keeps
+  the font it had.
+- A title in the middle of the page stays in the middle when it's edited.
+- When a paragraph gains or loses a line, the text under it moves to suit, along
+  with its lines, pictures and links. Where the page is full, the bar says so.
+- Each item of a list is a paragraph of its own, and what you type is shown
+  exactly where it will be saved.
+- Redact text, pictures and drawing. What's marked is removed from the file,
+  not covered up, along with every earlier version kept inside it.
+- Combine PDFs and pictures into one, insert pages from other files, extract
+  or delete a range of pages, and split a document into several files.
+- Set a password to open a document, or to change it, and take one off.
+  Protected files can now be edited, and stay protected.
+- Reduce a file's size, with three levels of quality.
+- See what a document carries that isn't on its pages, and remove it.
+- Fill in and sign any form, draw on the page, reply to comments, and add
+  headers, page numbers and watermarks.
+- Make a scan searchable, make a PDF from a scanner or a phone's camera, and
+  run a job over a whole folder.
+- Damaged PDFs are repaired when they're opened.
+
+### Files
+
+- A file changed by another app updates on its own, or asks if you have changes
+  too. Saving no longer replaces someone else's changes without a word.
+- Unsaved text survives a crash.
+- Tabs come back to where you left them, and files open with the caret at the
+  start.
+- Return keeps a line's indentation, and Tab indents every selected line.
+
+### Fixes
+
+- A picture on a line of its own in a Word document no longer covers what's
+  above it.
+- PDF export and printing no longer cut off a document's last line.
+- Text from PDFs made with LaTeX no longer runs its words together.
+- PDFs scroll and zoom while they're being edited, and scrolling away from a
+  paragraph keeps what was typed.
+
 ## 1.1.0
 
 ### Word documents

@@ -191,4 +191,14 @@ enum PDFImageExtractor {
         }
         return attachment
     }
+
+    // MARK: - Export
+
+    /// PNG bytes for an extracted image, at its full recovered size — export
+    /// wants the picture as it was in the PDF, not shrunk to fit a line the
+    /// way `attachment(for:maxWidth:)` shrinks it for text flow.
+    static func pngData(for image: NSImage) -> Data? {
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
+    }
 }
