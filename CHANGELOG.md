@@ -8,7 +8,12 @@ notes are written.
 Headings and bullets carry across; keep entries short and in plain language,
 since they're read by someone deciding whether to click Install.
 
-## Unreleased
+## 1.2.0
+
+Edit PDFs on the page itself, and write Markdown properly. 1.1.0 was never
+published on its own, so if you're coming from 1.0.1 this brings its changes
+too: Word documents that open, look and save the way they do in Word, text
+files that keep their encoding and line endings, and printing.
 
 ### Markdown
 
